@@ -16,35 +16,55 @@
 <link rel="modulepreload" href="static/common.js">
 <link rel="modulepreload" href="static/config.js">
 <link rel="stylesheet" href="static/style.css">
-<script type="module" src="static/home.js"></script>
+<script type="module" src="static/main.js"></script>
 </head>
-<body>
-<header class="top"><div class="top-in">
-  <a class="brand" href="index.html" data-page>천안고입지원단</a>
-  <div class="search"><input id="search" type="search" placeholder="자료, 일정, 질문 검색" aria-label="자료, 일정, 질문 검색"></div>
-  <nav><a id="manage" href="admin.html" hidden>자료 관리</a><button id="account" type="button">내 계정</button></nav>
+<body class="front">
+<header class="hero"><div class="hero-in">
+  <h1>천안고입지원단</h1>
+  <p>천안 지역 중학생의 고등학교 입학을 돕는 안내 페이지입니다.</p>
 </div></header>
 <main class="wrap">
-  <p id="empty" class="empty">불러오는 중입니다…</p>
-  <div id="found" hidden></div>
-  <div id="main" hidden>
-    <section id="notices" class="notices" hidden><h2>공지</h2><ul></ul></section>
-    <div class="now">
-      <section class="box week">
-        <div class="box-head"><h2>이번 주 할 일</h2><small id="week-range"></small>
-          <select id="who" aria-label="담당 고르기"><option value="">모든 담당</option><option>담임</option><option>학년부</option></select></div>
-        <ul id="week" class="tasks"></ul>
-      </section>
-      <section class="box">
-        <div class="box-head"><h2>다가오는 일정</h2></div>
-        <ul id="next" class="tasks"></ul>
-        <button id="all" class="btn small" type="button" aria-expanded="false">전체 일정 보기</button>
-      </section>
-    </div>
-    <section id="year" class="box" hidden></section>
-    <h2 class="section-title">분야별 자료</h2>
-    <div id="areas" class="areas"></div>
+  <p id="hello" class="hello" hidden></p>
+  <div class="doors">
+    <button type="button" class="door c0" data-role="학생"><strong>학생</strong><span>고등학교 찾아보기, 전형 일정, 나의 준비 목록</span></button>
+    <button type="button" class="door c1" data-role="보호자"><strong>보호자</strong><span>전형 일정, 자녀와 확인할 일, 고등학교 안내</span></button>
+    <button type="button" class="door c2" data-role="교직원"><strong>교직원</strong><span>고입 업무 일정, 지침과 서식, 상담 자료</span></button>
   </div>
+  <section id="enter" class="box enter" hidden>
+    <h2 id="title"></h2>
+    <div class="gate-switch" id="modes"><button type="button" class="btn" data-mode="login">로그인</button><button type="button" class="btn" data-mode="join">처음이에요</button></div>
+    <form id="who">
+      <div class="pair">
+        <label class="field"><span id="school-label">학교</span><input name="school" required maxlength="30" placeholder="예: 가나중학교" autocomplete="organization"></label>
+        <label class="field"><span id="name-label">이름</span><input name="name" required maxlength="30" autocomplete="name"></label>
+      </div>
+      <div data-for="login">
+        <label class="field"><span>핀번호(숫자 4자리)</span><input name="pin" class="pin" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" autocomplete="current-password"><small>가입한 뒤 처음에는 0000입니다.</small></label>
+        <label class="check"><input type="checkbox" name="shared"><span>함께 쓰는 기기입니다<small>창을 닫으면 로그아웃됩니다. 표시하지 않으면 다음부터 자동으로 접속합니다.</small></span></label>
+      </div>
+      <div data-for="join">
+        <p id="staff-note" class="hint">관리자가 명단에 등록한 교직원만 가입할 수 있습니다.</p>
+        <div class="agree"><strong>개인정보 안내</strong>
+          <ul>
+            <li><b>모으는 것:</b> 회원 구분, 이름, 학교, 준비 목록의 완료 표시, 접속 기록</li>
+            <li><b>쓰는 곳:</b> 로그인 확인과 고입 안내</li>
+            <li><b>보관:</b> 관리자의 비공개 구글 시트에 보관합니다. <span id="keep"></span></li>
+            <li>동의하지 않을 수 있습니다. 그때는 이 페이지에 가입할 수 없습니다.</li>
+          </ul>
+          <label class="check"><input type="checkbox" name="consent"><span>읽었고 동의합니다</span></label>
+          <label class="check" id="age"><input type="checkbox" name="over14"><span>만 14세 이상입니다<small>만 14세 미만은 보호자가 가입해 함께 이용해 주세요.</small></span></label>
+        </div>
+      </div>
+      <button class="btn main wide-btn" id="go"></button>
+    </form>
+    <form id="fresh" hidden>
+      <p class="hint">처음 핀번호 0000은 모두가 알고 있습니다. 나만 아는 번호로 바꾸면 시작할 수 있습니다. 생일처럼 맞히기 쉬운 번호는 피해 주세요.</p>
+      <label class="field"><span>새 핀번호(숫자 4자리)</span><input name="newPin" class="pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required autocomplete="new-password"></label>
+      <label class="field"><span>한 번 더</span><input name="again" class="pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required autocomplete="new-password"></label>
+      <button class="btn main wide-btn">이 번호로 시작하기</button>
+    </form>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
 </main>
 <a class="admin-link" href="admin.html">관리자</a>
 </body>
