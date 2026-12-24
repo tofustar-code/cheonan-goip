@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; form-action 'self'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4e79">
+<title>천안고입지원단</title>
+<link rel="icon" href="static/icon-192.png">
+<link rel="apple-touch-icon" href="static/icon-192.png">
+<link rel="manifest" href="static/manifest.webmanifest">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="modulepreload" href="static/common.js">
+<link rel="modulepreload" href="static/config.js">
+<link rel="stylesheet" href="static/style.css">
+<script type="module" src="static/home.js"></script>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="index.html" data-page>천안고입지원단</a>
+  <div class="search"><input id="search" type="search" placeholder="자료, 일정, 질문 검색" aria-label="자료, 일정, 질문 검색"></div>
+  <nav><a id="manage" href="admin.html" hidden>자료 관리</a><button id="account" type="button">내 계정</button></nav>
+</div></header>
+<main class="wrap">
+  <p id="empty" class="empty">불러오는 중입니다…</p>
+  <div id="found" hidden></div>
+  <div id="main" hidden>
+    <section id="notices" class="notices" hidden><h2>공지</h2><ul></ul></section>
+    <div class="now">
+      <section class="box week">
+        <div class="box-head"><h2>이번 주 할 일</h2><small id="week-range"></small>
+          <select id="who" aria-label="담당 고르기"><option value="">모든 담당</option><option>담임</option><option>학년부</option></select></div>
+        <ul id="week" class="tasks"></ul>
+      </section>
+      <section class="box">
+        <div class="box-head"><h2>다가오는 일정</h2></div>
+        <ul id="next" class="tasks"></ul>
+        <button id="all" class="btn small" type="button" aria-expanded="false">전체 일정 보기</button>
+      </section>
+    </div>
+    <section id="year" class="box" hidden></section>
+    <h2 class="section-title">분야별 자료</h2>
+    <div id="areas" class="areas"></div>
+  </div>
+</main>
+<a class="admin-link" href="admin.html">관리자</a>
+</body>
+</html>

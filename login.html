@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; form-action 'self'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4e79">
+<title>천안고입지원단 로그인</title>
+<link rel="icon" href="static/icon-192.png">
+<link rel="apple-touch-icon" href="static/icon-192.png">
+<link rel="manifest" href="static/manifest.webmanifest">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="stylesheet" href="static/style.css">
+<script type="module" src="static/login.js"></script>
+</head>
+<body class="gate">
+<main class="gate-box">
+  <h1 class="gate-title">천안고입지원단</h1>
+  <p class="school">중학교 3학년 고입 업무 자료실</p>
+  <form>
+    <div id="first">
+      <label class="field"><span>성명</span><input name="name" autocomplete="username" required maxlength="40"></label>
+      <label class="field"><span>PIN(숫자 6자리)</span><input name="pin" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" required></label>
+      <p class="hint">한 번 로그인하면 다음부터 자동으로 접속합니다.</p>
+      <label class="check"><input type="checkbox" name="shared"><span>공용 컴퓨터입니다<small>창을 닫으면 로그아웃됩니다.</small></span></label>
+    </div>
+    <div id="second" hidden>
+      <p class="hint">앞으로 쓸 나만의 PIN을 정해 주세요. 생년월일이나 연속된 숫자는 쓸 수 없습니다.</p>
+      <label class="field"><span>새 PIN(숫자 6자리)</span><input name="newPin" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password"></label>
+      <label class="field"><span>새 PIN 다시 입력</span><input name="again" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password"></label>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <button class="btn main">들어가기</button>
+  </form>
+</main>
+<a class="admin-link" href="admin.html">관리자</a>
+</body>
+</html>
