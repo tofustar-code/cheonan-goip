@@ -1,6 +1,8 @@
 // 모든 화면이 함께 쓰는 기능
 import { SERVER } from './config.js';
 
+// 회원 구분마다 들어가는 페이지
+export const PAGES = { 학생: 'student.html', 보호자: 'parent.html', 교직원: 'staff.html' };
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 // 다른 사이트가 이 화면을 몰래 끼워 넣어 클릭을 유도하지 못하게 합니다.
@@ -57,7 +59,7 @@ export async function api(action, body = {}) {
   if (!SERVER) throw Object.assign(new Error('아직 설정이 끝나지 않았습니다. config.js에 구글 웹 앱 주소를 넣어 주세요.'), { status: 503 });
   const req = { action, body: { ...body } };
   if (preview) req.body.preview = true;
-  if (/login$|enter$/.test(action)) req.body.device = deviceName();
+  if (/login$|enter$|join$/.test(action)) req.body.device = deviceName();
   if (preview || action.startsWith('admin/')) req.admin = admin.token;
   if (!action.startsWith('admin/') || action === 'admin/enter') req.token = session.token;
   // 구글 서버가 잠깐 바쁠 때를 대비해, 내용을 바꾸지 않는 요청만 다시 시도합니다.

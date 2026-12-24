@@ -1,13 +1,14 @@
 import { $, addDays, admin, api, dialog, el, lastDay, period, preview, session, short, toast, wholeMonths } from './common.js';
+import { KINDS, SCHOOLS } from './schools.js';
 
 const external = { target: '_blank', rel: 'noopener noreferrer' };
 const plain = (s) => String(s).normalize('NFC').toLowerCase().replace(/\s/g, '');
-const WHO = 'cheonan-goip-who';
+const WHO = 'cheonan-goip-who', PAGE = document.body.dataset.role, STAFF = PAGE === '교직원';
 let data = null, openArea = '', done = new Set();
 
 const allTasks = () => data.areas.flatMap((a) => a.tasks);
 const byDate = (a, b) => (a.start || '9').localeCompare(b.start || '9') || lastDay(a).localeCompare(lastDay(b));
-const mine = (t) => !$('#who').value || t.who === '전체' || t.who === $('#who').value;
+const mine = (t) => !STAFF || !$('#who').value || t.who === '전체' || t.who === $('#who').value;
 const isNew = (d) => d && (Date.parse(data.today) - Date.parse(d)) / 864e5 < 7;
 
 // ---------- 할 일과 일정 ----------
@@ -28,16 +29,25 @@ const refOf = (t) => t.ref && data.areas.flatMap((a) => a.links).find((l) => l.i
 function taskRow(t) {
   const info = t.path || t.note || refOf(t), name = info ? el('button', { type: 'button', class: 'task-name', onclick: () => showTask(t) }, t.title) : el('span', { class: 'task-name' }, t.title);
   return el('li', { class: done.has(t.id) ? 'done' : '' }, t.kind === 'todo' ? check(t) : el('span', { class: 'dot', 'aria-hidden': 'true' }), name,
-    el('small', {}, `${period(t)}${t.kind === 'todo' && t.who !== '전체' ? ` · ${t.who}` : ''}`));
+    (STAFF || t.start) && el('small', {}, `${period(t)}${t.kind === 'todo' && t.who !== '전체' ? ` · ${t.who}` : ''}`));
 }
 function showTask(t) {
   const ref = refOf(t), part = (name, value) => value && [el('dt', {}, name), el('dd', {}, value)];
   const d = dialog(t.title, el('div', {},
-    el('dl', { class: 'detail' }, part('시기', period(t)), t.kind === 'todo' && part('담당', t.who), part('나이스 메뉴', t.path), part('참고', t.note),
+    el('dl', { class: 'detail' }, (STAFF || t.start) && part('시기', period(t)), STAFF && t.kind === 'todo' && part('담당', t.who), part('나이스 메뉴', t.path), part('참고', t.note),
       ref && part('관련 자료', el('a', { href: ref.url, ...external }, ref.name))),
     el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn main', onclick: () => d.close() }, '닫기'))));
 }
+// 학생, 보호자 페이지: 날짜가 없는 할 일은 준비 목록에, 날짜가 있는 것은 다가오는 일정에 보여 줍니다.
+function drawMine() {
+  const todo = allTasks().filter((t) => !t.start && t.kind === 'todo'), next = allTasks().filter((t) => t.start && lastDay(t) >= data.today).sort(byDate).slice(0, 7);
+  $('#todo').replaceChildren(...(todo.length ? todo.map(taskRow) : [el('li', { class: 'none' }, '등록된 내용이 없습니다.')]));
+  $('#todo-count').textContent = todo.length ? `${todo.filter((t) => done.has(t.id)).length}/${todo.length} 완료` : '';
+  $('#next').replaceChildren(...(next.length ? next.map(taskRow) : [el('li', { class: 'none' }, '예정된 일정이 없습니다.')]));
+  if (!$('#year').hidden) drawYear();
+}
 function drawTasks() {
+  if (!STAFF) { drawMine(); return; }
   const mon = addDays(data.today, -((new Date(data.today).getUTCDay() + 6) % 7)), sun = addDays(mon, 6);
   const dated = allTasks().filter((t) => t.start && mine(t)).sort(byDate);
   const now = dated.filter((t) => t.start <= sun && lastDay(t) >= mon);
@@ -51,12 +61,14 @@ function drawTasks() {
 }
 function drawYear() {
   const months = new Map();
-  for (const t of allTasks().filter(mine).sort(byDate)) { const k = t.start ? `${t.start.slice(0, 4)}년 ${+t.start.slice(5, 7)}월` : '시기 미정'; months.set(k, [...(months.get(k) || []), t]); }
+  for (const t of allTasks().filter((t) => mine(t) && (STAFF || t.start)).sort(byDate)) { const k = t.start ? `${t.start.slice(0, 4)}년 ${+t.start.slice(5, 7)}월` : '시기 미정'; months.set(k, [...(months.get(k) || []), t]); }
   $('#year').replaceChildren(el('div', { class: 'box-head' }, el('h2', {}, '전체 일정')),
     el('div', { class: 'months' }, [...months].map(([k, list]) => el('section', {}, el('h3', {}, k), el('ul', { class: 'tasks' }, list.map(taskRow))))));
 }
-$('#who').value = localStorage.getItem(WHO) || '';
-$('#who').addEventListener('change', (e) => { localStorage.setItem(WHO, e.target.value); drawTasks(); });
+if (STAFF) {
+  $('#who').value = localStorage.getItem(WHO) || '';
+  $('#who').addEventListener('change', (e) => { localStorage.setItem(WHO, e.target.value); drawTasks(); });
+}
 $('#all').addEventListener('click', (e) => {
   const show = $('#year').hidden;
   $('#year').hidden = !show;
@@ -64,6 +76,18 @@ $('#all').addEventListener('click', (e) => {
   e.currentTarget.setAttribute('aria-expanded', show);
   if (show) { drawYear(); $('#year').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
+
+// ---------- 고등학교 찾아보기 ----------
+let kind = '';
+const schoolCard = (s) => el('a', { class: 'link', href: s.url, ...external }, el('strong', {}, s.name),
+  el('small', {}, [s.kind, s.term && `${s.term} 전형`, s.sex && (s.sex === '공학' ? '남녀공학' : `${s.sex}학교`), s.city !== '천안시' && s.city].filter(Boolean).join(' · ')),
+  (s.about || s.majors) && el('small', {}, [s.about, s.majors].filter(Boolean).join(' / ')));
+function drawSchools() {
+  const pick = (label, value) => el('button', { type: 'button', class: 'btn small', 'aria-pressed': String(kind === value), onclick: () => { kind = value; drawSchools(); } }, label);
+  $('#schools').replaceChildren(el('div', { class: 'pills' }, pick(`전체 ${SCHOOLS.length}`, ''), KINDS.map((k) => pick(`${k} ${SCHOOLS.filter((s) => s.kind === k).length}`, k))),
+    el('div', { class: 'links' }, SCHOOLS.filter((s) => !kind || s.kind === kind).map(schoolCard)),
+    el('p', { class: 'hint' }, '학교 이름을 누르면 누리집이 열립니다. 학과와 모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.'));
+}
 
 // ---------- 분야별 자료 ----------
 function linkRow(l) {
@@ -74,7 +98,8 @@ function linkRow(l) {
 const faqRow = (f) => el('details', { class: 'faq' }, el('summary', {}, f.q), el('p', {}, f.a || '답을 준비하고 있습니다.'), f.checked && el('small', {}, `확인: ${f.checked}`));
 function drawAreas() {
   const cards = [];
-  data.areas.forEach((a, i) => {
+  // 학생, 보호자 페이지에서는 펼쳐도 볼 것이 없는 분야를 숨깁니다. 할 일은 위쪽 목록에 이미 나옵니다.
+  data.areas.filter((a) => STAFF || a.links.length + a.faqs.length).forEach((a, i) => {
     const on = a.id === openArea, count = a.links.length + a.faqs.length;
     cards.push(el('button', { type: 'button', class: `area c${i % 6}`, 'aria-expanded': String(on), onclick: () => { openArea = on ? '' : a.id; drawAreas(); $(`[data-area="${a.id}"]`)?.focus(); }, 'data-area': a.id },
       el('strong', {}, a.name), el('span', {}, a.about), el('small', {}, count ? `${count}건` : '준비 중')));
@@ -94,6 +119,8 @@ function drawFound(query) {
     if (links.length + tasks.length + faqs.length) out.push(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, a.name)),
       links.length > 0 && el('div', { class: 'links' }, links.map(linkRow)), tasks.length > 0 && el('ul', { class: 'tasks' }, tasks.map(taskRow)), faqs.map(faqRow)));
   }
+  const schools = STAFF ? [] : SCHOOLS.filter((s) => hit(s.name, s.kind, s.sex, s.city, s.about, s.majors));
+  if (schools.length) out.unshift(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, '고등학교')), el('div', { class: 'links' }, schools.map(schoolCard))));
   $('#found').replaceChildren(...(out.length ? out : [el('p', { class: 'empty' }, `"${query.trim()}"에 맞는 내용이 없습니다.`)]));
 }
 
@@ -110,6 +137,7 @@ function draw() {
   drawAreas();
 }
 function show(next) {
+  if (!data && !STAFF) { openArea = next.areas[0]?.id || ''; drawSchools(); }
   data = next;
   done = new Set(data.done);
   account();
@@ -121,11 +149,11 @@ $('#search').addEventListener('input', () => { if (data) draw(); });
 function account() {
   const button = $('#account');
   button.textContent = data.me.name + (data.me.school ? ` (${data.me.school})` : '');
-  $('#manage').hidden = !data.manager;
+  if (STAFF) $('#manage').hidden = !data.manager;
   if (preview) { button.disabled = true; $('.admin-link').hidden = true; return; }
   button.onclick = () => {
-    const error = el('p', { class: 'error', role: 'alert', hidden: true }), submit = el('button', { class: 'btn main' }, 'PIN 바꾸기');
-    const pin = (label, name, auto) => el('label', { class: 'field' }, el('span', {}, label), el('input', { name, class: 'pin', type: 'password', inputmode: 'numeric', maxlength: 6, pattern: '\\d{6}', required: true, autocomplete: auto }));
+    const error = el('p', { class: 'error', role: 'alert', hidden: true }), submit = el('button', { class: 'btn main' }, '핀번호 바꾸기');
+    const pin = (label, name, auto, digits = '4') => el('label', { class: 'field' }, el('span', {}, label), el('input', { name, class: 'pin', type: 'password', inputmode: 'numeric', maxlength: digits.slice(-1), pattern: `\\d{${digits}}`, required: true, autocomplete: auto }));
     const form = el('form', {
       onsubmit: async (e) => {
         e.preventDefault();
@@ -133,35 +161,44 @@ function account() {
         error.hidden = true;
         submit.disabled = true;
         try {
-          if (f.get('newPin') !== f.get('again')) throw new Error('새 PIN이 서로 다릅니다.');
+          if (f.get('newPin') !== f.get('again')) throw new Error('새 핀번호가 서로 다릅니다.');
           await api('pin', { pin: f.get('pin'), newPin: f.get('newPin') });
           d.close();
-          toast('PIN을 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.');
+          toast('핀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다.');
         } catch (err) { error.textContent = err.message; error.hidden = false; } finally { submit.disabled = false; }
       },
     },
-    el('p', { class: 'hint' }, 'PIN을 바꾸면 다른 기기의 자동 접속이 모두 해제됩니다.'),
-    pin('현재 PIN', 'pin', 'current-password'), pin('새 PIN', 'newPin', 'new-password'), pin('새 PIN 다시 입력', 'again', 'new-password'), error,
+    el('p', { class: 'hint' }, '핀번호를 바꾸면 다른 기기의 자동 접속이 모두 해제됩니다.'),
+    pin('지금 핀번호', 'pin', 'current-password', '4,6'), pin('새 핀번호(숫자 4자리)', 'newPin', 'new-password'), pin('한 번 더', 'again', 'new-password'), error,
     el('div', { class: 'actions' },
-      el('button', { type: 'button', class: 'btn danger left', onclick: async () => { try { await api('logout'); } catch (err) { if (err.status !== 401) { toast(err.message); return; } } session.clear(); admin.token = ''; location.href = 'login.html'; } }, '이 기기에서 로그아웃'),
+      el('button', { type: 'button', class: 'btn danger left', onclick: async () => { try { await api('logout'); } catch (err) { if (err.status !== 401) { toast(err.message); return; } } session.clear(); admin.token = ''; location.href = 'index.html'; } }, '이 기기에서 로그아웃'),
+      data.me.role !== '교직원' && el('button', { type: 'button', class: 'btn', onclick: () => { d.close(); leaveForm(); } }, '탈퇴'),
       el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '닫기'), submit));
     const d = dialog(`${data.me.name} 님`, form);
   };
 }
 
+function leaveForm() {
+  const error = el('p', { class: 'error', role: 'alert', hidden: true }), input = el('input', { class: 'pin', type: 'password', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}', required: true, autocomplete: 'current-password' });
+  const d = dialog('회원 탈퇴', el('form', { onsubmit: async (e) => { e.preventDefault(); try { await api('leave', { pin: input.value }); session.clear(); location.href = 'index.html'; } catch (err) { error.textContent = err.message; error.hidden = false; } } },
+    el('p', {}, '이름과 완료 표시가 바로 지워지며 되돌릴 수 없습니다. 계속하려면 핀번호를 입력해 주세요.'), el('label', { class: 'field' }, el('span', {}, '핀번호'), input), error,
+    el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '취소'), el('button', { class: 'btn danger' }, '탈퇴하기'))));
+}
+
 // ---------- 시작 ----------
-const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : 'login.html'); };
+const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : `index.html?role=${encodeURIComponent(PAGE)}`); };
 if (!(preview ? admin.token : session.token)) leave();
 else {
   // 자동 접속 기기에서는 지난번 화면을 먼저 보여 주고, 새 내용이 있으면 바꿉니다.
-  const last = preview ? null : session.lastHome;
+  const last = preview || session.lastHome?.page !== PAGE ? null : session.lastHome;
   if (last) show(last);
   try {
-    const fresh = await api('home');
+    const fresh = await api('home', { page: PAGE });
     if (JSON.stringify(fresh) !== JSON.stringify(data)) show(fresh);
     if (!preview) session.lastHome = fresh;
   } catch (e) {
     if (e.status === 401) leave();
+    else if (e.status === 403 && !preview) location.replace('index.html');
     else if (last) toast(e.message);
     else $('#empty').textContent = e.message;
   }

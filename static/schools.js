@@ -1,0 +1,31 @@
+// 천안지역 고등학교 안내(https://sites.google.com/view/cheon-an-high-school)의 내용을 2026년 12월에 옮겼습니다.
+// [이름, 구분, 유형, 성별, 지역, 모집, 학과, 누리집]
+export const KINDS = ['특목고', '특성화고', '교육감전형 일반고', '학교장전형 일반고', '자사고'];
+export const SCHOOLS = [
+  ['충남예술고등학교', '전기', '특목고', '', '천안시', '예술', '음악과, 미술과, 무용과', 'http://cna.caehs.kr/main.do'],
+  ['천안제일고등학교', '전기', '특성화고', '', '천안시', '농업계열 · 학과별 모집', '스마트팜과, 바이오식품과, 반려동물과', 'http://www.cj.caehs.kr/main.do'],
+  ['천안공업고등학교', '전기', '특성화고', '', '천안시', '공업계열 · 학과별 모집', '도시공간건설과, 건축디자인과, 기계과, 전기과, 화학공업과, 메카트로닉스과', 'http://www.ct.caehs.kr/main.do'],
+  ['병천고등학교', '전기', '특성화고', '', '천안시', '요리, 미용계열 · 학과별 모집', '조리과, 미용과', 'http://www.bchs.caehs.kr/main.do'],
+  ['충남관광보건고등학교', '전기', '특성화고', '', '천안시', '관광, 보건계열 · 학과별 모집', '관광경영과, 보건간호과', 'http://cnth.caehs.kr/main.do'],
+  ['천안상업고등학교', '전기', '특성화고', '', '천안시', '상업계열 · 통합모집(2학년 때 학과 선택)', '사무회계과, 스마트경영과, 소프트웨어개발과, 광고미디어디자인과', 'http://sanggo.caehs.kr/main.do'],
+  ['천안여자상업고등학교', '전기', '특성화고', '여', '천안시', '상업계열 · 통합모집(2학년 때 학과 선택)', '비즈니스플랫폼과, 재무플랫폼과, 유통플랫폼과', 'http://cays.caehs.kr/main.do'],
+  ['천안중앙고등학교', '후기', '교육감전형 일반고', '남', '천안시', '', '', 'http://caja.caehs.kr/main.do'],
+  ['천안여자고등학교', '후기', '교육감전형 일반고', '여', '천안시', '', '', 'http://www.cag.caehs.kr/main.do'],
+  ['천안두정고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://dujeong.caehs.kr/main.do'],
+  ['천안월봉고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.cwb.caehs.kr/main.do'],
+  ['천안쌍용고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.sy.caehs.kr/main.do'],
+  ['천안신당고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.casd.caehs.kr/main.do'],
+  ['천안오성고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.ohsung.caehs.kr/main.do'],
+  ['천안업성고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.upsung.caehs.kr/main.do'],
+  ['천안청수고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.ccs.caehs.kr/main.do'],
+  ['천안불당고등학교', '후기', '교육감전형 일반고', '공학', '천안시', '', '', 'http://www.buldang.caehs.kr/main.do'],
+  ['천안고등학교', '후기', '교육감전형 일반고', '남', '천안시', '', '', 'http://cheonan.caehs.kr/main.do'],
+  ['복자여자고등학교', '후기', '교육감전형 일반고', '여', '천안시', '', '', 'http://www.bokja.caehs.kr/main.do'],
+  ['북일여자고등학교', '후기', '교육감전형 일반고', '여', '천안시', '', '', 'https://www.bigs.hs.kr/jsp/admission/index.jsp'],
+  ['목천고등학교', '후기', '학교장전형 일반고', '공학', '천안시', '', '', 'http://mokcheon-h.caehs.kr/main.do'],
+  ['북일고등학교', '후기', '자사고', '남', '천안시', '', '', 'https://www.bugil.hs.kr/jsp/index/index.jsp'],
+  ['충남과학고등학교', '', '특목고', '', '공주시', '과학', '', 'http://www.cnsh.cnehs.kr/sub/info.do?m=0206&s=cnsh'],
+  ['충남체육고등학교', '', '특목고', '', '논산시', '체육', '', 'http://cnche.cnehs.kr/main.do'],
+  ['충남외국어고등학교', '', '특목고', '', '아산시', '외국어', '', 'http://cnfl.cnehs.kr/sub/info.do?page=0210&m=0210&s=cnfl'],
+  ['충남삼성고등학교', '', '자사고', '공학', '아산시', '', '', 'https://www.cnsa.hs.kr/main.php'],
+].map(([name, term, kind, sex, city, about, majors, url]) => ({ name, term, kind, sex, city, about, majors, url }));
