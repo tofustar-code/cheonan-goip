@@ -1,4 +1,4 @@
-import { $, addDays, admin, api, dialog, el, lastDay, period, preview, session, short, toast, wholeMonths } from './common.js';
+import { $, PAGES, addDays, admin, api, dday, dialog, el, lastDay, period, preview, session, short, toast, wholeMonths } from './common.js';
 import { KINDS, SCHOOLS } from './schools.js';
 
 const external = { target: '_blank', rel: 'noopener noreferrer' };
@@ -29,7 +29,7 @@ const refOf = (t) => t.ref && data.areas.flatMap((a) => a.links).find((l) => l.i
 function taskRow(t) {
   const info = t.path || t.note || refOf(t), name = info ? el('button', { type: 'button', class: 'task-name', onclick: () => showTask(t) }, t.title) : el('span', { class: 'task-name' }, t.title);
   return el('li', { class: done.has(t.id) ? 'done' : '' }, t.kind === 'todo' ? check(t) : el('span', { class: 'dot', 'aria-hidden': 'true' }), name,
-    (STAFF || t.start) && el('small', {}, `${period(t)}${t.kind === 'todo' && t.who !== '전체' ? ` · ${t.who}` : ''}`));
+    (STAFF || t.start) && el('small', {}, `${period(t)}${t.kind === 'todo' && t.who !== '전체' ? ` · ${t.who}` : ''}`, t.kind === 'event' && dday(t, data.today) && el('b', { class: 'dday' }, dday(t, data.today))));
 }
 function showTask(t) {
   const ref = refOf(t), part = (name, value) => value && [el('dt', {}, name), el('dd', {}, value)];
@@ -38,12 +38,29 @@ function showTask(t) {
       ref && part('관련 자료', el('a', { href: ref.url, ...external }, ref.name))),
     el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn main', onclick: () => d.close() }, '닫기'))));
 }
-// 학생, 보호자 페이지: 날짜가 없는 할 일은 준비 목록에, 날짜가 있는 것은 다가오는 일정에 보여 줍니다.
+const none = (message) => el('li', { class: 'none' }, message);
+// 보호자 페이지: 일정을 제목에 든 말로 나눠 보여 줍니다. 위에서부터 먼저 맞는 칸에 넣습니다.
+const DATES = [['합격자·배정 발표', /발표/], ['면접·예비소집', /면접|소집|평가|시험|실기/], ['원서 접수', /접수|모집|원서/], ['그 밖의 일정', /./]];
+function drawDates(coming) {
+  const groups = new Map([DATES[2], DATES[1], DATES[0], DATES[3]].map(([name]) => [name, []]));
+  for (const t of coming) groups.get(DATES.find(([, word]) => word.test(t.title))[0]).push(t);
+  if (!groups.get('그 밖의 일정').length) groups.delete('그 밖의 일정');
+  $('#dates').replaceChildren(...[...groups].map(([name, list]) => el('section', {}, el('h3', {}, name), el('ul', { class: 'tasks' }, list.length ? list.map(taskRow) : none('남은 일정이 없습니다.')))));
+}
+// 학생, 보호자 페이지: 날짜가 없는 할 일은 준비 목록에, 날짜가 있는 것은 일정에 보여 줍니다.
 function drawMine() {
-  const todo = allTasks().filter((t) => !t.start && t.kind === 'todo'), next = allTasks().filter((t) => t.start && lastDay(t) >= data.today).sort(byDate).slice(0, 7);
+  const todo = allTasks().filter((t) => !t.start && t.kind === 'todo'), coming = allTasks().filter((t) => t.start && lastDay(t) >= data.today).sort(byDate), next = coming.slice(0, 7);
+  $('#lead').replaceChildren(...(next.length ? ['가장 가까운 일정은 ', el('strong', {}, next[0].title), `, ${period(next[0])}입니다.`] : ['예정된 일정이 없습니다.']));
   $('#todo').replaceChildren(...(todo.length ? todo.map(taskRow) : [el('li', { class: 'none' }, '등록된 내용이 없습니다.')]));
-  $('#todo-count').textContent = todo.length ? `${todo.filter((t) => done.has(t.id)).length}/${todo.length} 완료` : '';
-  $('#next').replaceChildren(...(next.length ? next.map(taskRow) : [el('li', { class: 'none' }, '예정된 일정이 없습니다.')]));
+  const finished = todo.filter((t) => done.has(t.id)).length;
+  $('#todo-count').textContent = todo.length ? `${finished}/${todo.length} 완료` : '';
+  if (PAGE === '보호자') drawDates(coming);
+  else {
+    $('#todo-bar').hidden = !todo.length;
+    $('#todo-bar').max = todo.length || 1;
+    $('#todo-bar').value = finished;
+    $('#next').replaceChildren(...(next.length ? next.map(taskRow) : [none('예정된 일정이 없습니다.')]));
+  }
   if (!$('#year').hidden) drawYear();
 }
 function drawTasks() {
@@ -53,6 +70,8 @@ function drawTasks() {
   const now = dated.filter((t) => t.start <= sun && lastDay(t) >= mon);
   // 날짜가 정해진 것을 먼저, "11월"처럼 달로만 적힌 것을 뒤에 둡니다.
   const week = [...now.filter((t) => !wholeMonths(t)), ...now.filter(wholeMonths)];
+  const jobs = week.filter((t) => t.kind === 'todo');
+  $('#lead').textContent = jobs.length ? `이번 주 할 일 ${jobs.length}건 중 ${jobs.filter((t) => done.has(t.id)).length}건을 마쳤습니다.` : '이번 주에 등록된 할 일이 없습니다.';
   $('#week-range').textContent = `${short(mon)}~${short(sun)}`;
   $('#week').replaceChildren(...(week.length ? week.map(taskRow) : [el('li', { class: 'none' }, '이번 주에 등록된 일이 없습니다.')]));
   const next = dated.filter((t) => t.start > sun).slice(0, 5);
@@ -89,6 +108,14 @@ function drawSchools() {
     el('p', { class: 'hint' }, '학교 이름을 누르면 누리집이 열립니다. 학과와 모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.'));
 }
 
+// 보호자 페이지: 유형마다 전형 시기와 학교를 접어서 보여 줍니다.
+function drawKinds() {
+  $('#kinds').replaceChildren(...KINDS.map((k) => {
+    const list = SCHOOLS.filter((s) => s.kind === k), terms = [...new Set(list.map((s) => s.term))];
+    return el('details', { class: 'faq' }, el('summary', {}, k, el('small', {}, [terms.length === 1 && terms[0] && `${terms[0]} 전형`, `${list.length}곳`].filter(Boolean).join(' · '))), el('div', { class: 'links' }, list.map(schoolCard)));
+  }), el('p', { class: 'hint' }, '모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.'));
+}
+
 // ---------- 분야별 자료 ----------
 function linkRow(l) {
   return el('a', { class: 'link', href: l.url, ...external },
@@ -99,11 +126,11 @@ const faqRow = (f) => el('details', { class: 'faq' }, el('summary', {}, f.q), el
 function drawAreas() {
   const cards = [];
   // 학생, 보호자 페이지에서는 펼쳐도 볼 것이 없는 분야를 숨깁니다. 할 일은 위쪽 목록에 이미 나옵니다.
-  data.areas.filter((a) => STAFF || a.links.length + a.faqs.length).forEach((a, i) => {
+  data.areas.filter((a) => STAFF || a.links.length + a.faqs.length).forEach((a) => {
     const on = a.id === openArea, count = a.links.length + a.faqs.length;
-    cards.push(el('button', { type: 'button', class: `area c${i % 6}`, 'aria-expanded': String(on), onclick: () => { openArea = on ? '' : a.id; drawAreas(); $(`[data-area="${a.id}"]`)?.focus(); }, 'data-area': a.id },
+    cards.push(el('button', { type: 'button', class: 'area', 'aria-expanded': String(on), onclick: () => { openArea = on ? '' : a.id; drawAreas(); $(`[data-area="${a.id}"]`)?.focus(); }, 'data-area': a.id },
       el('strong', {}, a.name), el('span', {}, a.about), el('small', {}, count ? `${count}건` : '준비 중')));
-    if (on) cards.push(el('section', { class: `area-body c${i % 6}` },
+    if (on) cards.push(el('section', { class: 'area-body' },
       a.links.length > 0 && el('div', { class: 'links' }, a.links.map(linkRow)), a.faqs.map(faqRow),
       !count && el('p', { class: 'hint' }, '아직 등록된 자료가 없습니다.'),
       a.managers.length > 0 && el('p', { class: 'hint' }, `담당: ${a.managers.join(', ')}`)));
@@ -137,7 +164,7 @@ function draw() {
   drawAreas();
 }
 function show(next) {
-  if (!data && !STAFF) { openArea = next.areas[0]?.id || ''; drawSchools(); }
+  if (!data && !STAFF) { openArea = next.areas[0]?.id || ''; if (PAGE === '보호자') drawKinds(); else drawSchools(); }
   data = next;
   done = new Set(data.done);
   account();
@@ -150,6 +177,7 @@ function account() {
   const button = $('#account');
   button.textContent = data.me.name + (data.me.school ? ` (${data.me.school})` : '');
   if (STAFF) $('#manage').hidden = !data.manager;
+  if (!preview) $('#views').replaceChildren(...Object.keys(PAGES).filter((r) => r !== PAGE && (r !== '교직원' || data.me.role === '교직원')).map((r) => el('a', { href: PAGES[r] }, `${r} 화면 보기`)));
   if (preview) { button.disabled = true; $('.admin-link').hidden = true; return; }
   button.onclick = () => {
     const error = el('p', { class: 'error', role: 'alert', hidden: true }), submit = el('button', { class: 'btn main' }, '핀번호 바꾸기');
@@ -171,7 +199,7 @@ function account() {
     el('p', { class: 'hint' }, '핀번호를 바꾸면 다른 기기의 자동 접속이 모두 해제됩니다.'),
     pin('지금 핀번호', 'pin', 'current-password', '4,6'), pin('새 핀번호(숫자 4자리)', 'newPin', 'new-password'), pin('한 번 더', 'again', 'new-password'), error,
     el('div', { class: 'actions' },
-      el('button', { type: 'button', class: 'btn danger left', onclick: async () => { try { await api('logout'); } catch (err) { if (err.status !== 401) { toast(err.message); return; } } session.clear(); admin.token = ''; location.href = 'index.html'; } }, '이 기기에서 로그아웃'),
+      el('button', { type: 'button', class: 'btn danger left', onclick: async () => { try { await api('logout'); } catch (err) { if (err.status !== 401) { toast(err.message); return; } } session.forget(); admin.token = ''; location.href = 'index.html'; } }, '이 기기에서 로그아웃'),
       data.me.role !== '교직원' && el('button', { type: 'button', class: 'btn', onclick: () => { d.close(); leaveForm(); } }, '탈퇴'),
       el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '닫기'), submit));
     const d = dialog(`${data.me.name} 님`, form);
@@ -180,13 +208,13 @@ function account() {
 
 function leaveForm() {
   const error = el('p', { class: 'error', role: 'alert', hidden: true }), input = el('input', { class: 'pin', type: 'password', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}', required: true, autocomplete: 'current-password' });
-  const d = dialog('회원 탈퇴', el('form', { onsubmit: async (e) => { e.preventDefault(); try { await api('leave', { pin: input.value }); session.clear(); location.href = 'index.html'; } catch (err) { error.textContent = err.message; error.hidden = false; } } },
+  const d = dialog('회원 탈퇴', el('form', { onsubmit: async (e) => { e.preventDefault(); try { await api('leave', { pin: input.value }); session.forget(); location.href = 'index.html'; } catch (err) { error.textContent = err.message; error.hidden = false; } } },
     el('p', {}, '이름과 완료 표시가 바로 지워지며 되돌릴 수 없습니다. 계속하려면 핀번호를 입력해 주세요.'), el('label', { class: 'field' }, el('span', {}, '핀번호'), input), error,
     el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '취소'), el('button', { class: 'btn danger' }, '탈퇴하기'))));
 }
 
 // ---------- 시작 ----------
-const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : `index.html?role=${encodeURIComponent(PAGE)}`); };
+const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : `index.html?role=${encodeURIComponent(session.saved?.role || PAGE)}`); };
 if (!(preview ? admin.token : session.token)) leave();
 else {
   // 자동 접속 기기에서는 지난번 화면을 먼저 보여 주고, 새 내용이 있으면 바꿉니다.

@@ -28,11 +28,19 @@ export function el(tag, props = {}, ...children) {
 }
 
 // ---------- 로그인 정보 ----------
-// 자동 접속이면 이 기기에, 공용 컴퓨터면 창을 닫을 때까지만 보관합니다.
-const KEY = 'cheonan-goip-token', HOME = 'cheonan-goip-home', ADMIN = 'cheonan-goip-admin';
+// '이 기기에 저장하고 자동 로그인'을 표시하면 이 기기에, 아니면 창을 닫을 때까지만 보관합니다. 핀번호는 저장하지 않습니다.
+const KEY = 'cheonan-goip-token', SAVED = 'cheonan-goip-saved', HOME = 'cheonan-goip-home', ADMIN = 'cheonan-goip-admin';
 export const session = {
   get token() { return sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || ''; },
-  save(token, keep) { this.clear(); (keep ? localStorage : sessionStorage).setItem(KEY, token); },
+  save(token, keep, me) {
+    this.forget();
+    (keep ? localStorage : sessionStorage).setItem(KEY, token);
+    if (keep) localStorage.setItem(SAVED, JSON.stringify(me));
+  },
+  // forget: 스스로 로그아웃하거나 탈퇴했을 때. 이 기기에 저장한 것을 모두 지웁니다.
+  forget() { this.clear(); localStorage.removeItem(SAVED); },
+  get saved() { try { return JSON.parse(localStorage.getItem(SAVED)); } catch { return null; } },
+  // clear: 로그인 기간이 끝났을 때. 구분, 학교, 이름은 남겨 다음 로그인 때 채워 줍니다.
   clear() { for (const s of [localStorage, sessionStorage]) { s.removeItem(KEY); s.removeItem(HOME); } },
   // 화면을 바로 보여 주려고 마지막 내용을 로그인 정보와 같은 곳에 보관합니다.
   get store() { return sessionStorage.getItem(KEY) ? sessionStorage : localStorage; },
@@ -88,6 +96,13 @@ export function period(t) {
   if (!t.start) return '시기 미정';
   if (wholeMonths(t)) { const a = +t.start.slice(5, 7), b = +t.end.slice(5, 7); return a === b ? `${a}월` : `${a}~${b}월`; }
   return t.end && t.end !== t.start ? `${short(t.start)}~${short(t.end)}` : short(t.start);
+}
+
+// "오늘", "내일", "D-3"처럼 남은 날을 보여 줍니다.
+export function dday(t, today) {
+  if (!t.start || lastDay(t) < today) return '';
+  const left = Math.round((Date.parse(t.start) - Date.parse(today)) / DAY);
+  return left < 0 ? '진행 중' : left === 0 ? '오늘' : left === 1 ? '내일' : `D-${left}`;
 }
 
 let toastTimer;

@@ -283,7 +283,7 @@ let userRole = '교직원';
 function printPoster() {
   $('.print-area')?.remove();
   const box = el('div', { class: 'print-area' }, el('section', { class: 'poster' }, el('h1', {}, '천안고입지원단'), el('p', {}, '천안 지역 중학생의 고등학교 입학 안내'), qrSvg(siteUrl), el('small', {}, siteUrl),
-    el('ol', {}, ['QR코드로 접속해 학생, 보호자, 교직원 중에서 고릅니다.', '"처음이에요"에서 이름과 학교를 넣고 가입합니다.', '나만 아는 핀번호 4자리를 정하면 끝납니다.'].map((s) => el('li', {}, s)))));
+    el('ol', {}, ['QR코드로 접속해 학생, 보호자, 교직원 중에서 고릅니다.', '"가입하기"를 눌러 이름과 학교를 넣습니다.', '나만 아는 핀번호 4자리를 정하면 끝납니다.'].map((s) => el('li', {}, s)))));
   document.body.append(box);
   document.body.classList.add('printing');
   window.addEventListener('afterprint', () => { box.remove(); document.body.classList.remove('printing'); }, { once: true });

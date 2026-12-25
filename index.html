@@ -18,29 +18,24 @@
 <link rel="stylesheet" href="static/style.css">
 <script type="module" src="static/main.js"></script>
 </head>
-<body class="front">
-<header class="hero"><div class="hero-in">
-  <h1>천안고입지원단</h1>
-  <p>천안 지역 중학생의 고등학교 입학을 돕는 안내 페이지입니다.</p>
-</div></header>
-<main class="wrap">
-  <p id="hello" class="hello" hidden></p>
-  <div class="doors">
-    <button type="button" class="door c0" data-role="학생"><strong>학생</strong><span>고등학교 찾아보기, 전형 일정, 나의 준비 목록</span></button>
-    <button type="button" class="door c1" data-role="보호자"><strong>보호자</strong><span>전형 일정, 자녀와 확인할 일, 고등학교 안내</span></button>
-    <button type="button" class="door c2" data-role="교직원"><strong>교직원</strong><span>고입 업무 일정, 지침과 서식, 상담 자료</span></button>
-  </div>
+<body class="front" data-role="학생">
+<main class="front-in">
+  <header class="intro">
+    <h1>천안고입지원단</h1>
+    <p>천안 지역 중학생의 고등학교 입학을 돕습니다.</p>
+  </header>
+  <p id="auto" class="empty" role="status" hidden>자동 로그인하는 중입니다…</p>
   <section id="enter" class="box enter" hidden>
+    <div class="roles" role="group" aria-label="회원 구분">
+      <button type="button" data-role="학생">학생</button><button type="button" data-role="보호자">보호자</button><button type="button" data-role="교직원">교직원</button>
+    </div>
+    <p id="about" class="hint"></p>
     <h2 id="title"></h2>
-    <div class="gate-switch" id="modes"><button type="button" class="btn" data-mode="login">로그인</button><button type="button" class="btn" data-mode="join">처음이에요</button></div>
     <form id="who">
-      <div class="pair">
-        <label class="field"><span id="school-label">학교</span><input name="school" required maxlength="30" placeholder="예: 가나중학교" autocomplete="organization"></label>
-        <label class="field"><span id="name-label">이름</span><input name="name" required maxlength="30" autocomplete="name"></label>
-      </div>
+      <label class="field"><span id="school-label">학교</span><input name="school" required maxlength="30" placeholder="예: 가나중학교" autocomplete="organization"></label>
+      <label class="field"><span id="name-label">이름</span><input name="name" required maxlength="30" autocomplete="name"></label>
       <div data-for="login">
         <label class="field"><span>핀번호(숫자 4자리)</span><input name="pin" class="pin" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" autocomplete="current-password"><small>가입한 뒤 처음에는 0000입니다.</small></label>
-        <label class="check"><input type="checkbox" name="shared"><span>함께 쓰는 기기입니다<small>창을 닫으면 로그아웃됩니다. 표시하지 않으면 다음부터 자동으로 접속합니다.</small></span></label>
       </div>
       <div data-for="join">
         <p id="staff-note" class="hint">관리자가 명단에 등록한 교직원만 가입할 수 있습니다.</p>
@@ -55,6 +50,7 @@
           <label class="check" id="age"><input type="checkbox" name="over14"><span>만 14세 이상입니다<small>만 14세 미만은 보호자가 가입해 함께 이용해 주세요.</small></span></label>
         </div>
       </div>
+      <label class="check remember"><input type="checkbox" name="remember" checked><span><b>이 기기에 저장하고 자동 로그인</b><small>학교 컴퓨터처럼 함께 쓰는 기기에서는 표시를 지워 주세요.</small></span></label>
       <button class="btn main wide-btn" id="go"></button>
     </form>
     <form id="fresh" hidden>
@@ -64,6 +60,7 @@
       <button class="btn main wide-btn">이 번호로 시작하기</button>
     </form>
     <p id="error" class="error" role="alert" hidden></p>
+    <p id="switch-line" class="switch-line"><span id="switch-text"></span> <button type="button" id="switch"></button></p>
   </section>
 </main>
 <a class="admin-link" href="admin.html">관리자</a>

@@ -28,16 +28,18 @@
   <p id="empty" class="empty">불러오는 중입니다…</p>
   <div id="found" hidden></div>
   <div id="main" hidden>
+    <header class="lead"><h1>나의 고입 준비</h1><p id="lead"></p></header>
     <section id="notices" class="notices" hidden><h2>공지</h2><ul></ul></section>
     <div class="now even">
-      <section class="box week">
-        <div class="box-head"><h2>다가오는 고입 일정</h2></div>
-        <ul id="next" class="tasks"></ul>
-        <button id="all" class="btn small" type="button" aria-expanded="false">전체 일정 보기</button>
-      </section>
       <section class="box">
         <div class="box-head"><h2>나의 준비 목록</h2><small id="todo-count"></small></div>
+        <progress id="todo-bar" aria-label="준비한 정도" value="0" max="1"></progress>
         <ul id="todo" class="tasks"></ul>
+      </section>
+      <section class="box">
+        <div class="box-head"><h2>다가오는 일정</h2></div>
+        <ul id="next" class="tasks"></ul>
+        <button id="all" class="btn small" type="button" aria-expanded="false">전체 일정 보기</button>
       </section>
     </div>
     <section id="year" class="box" hidden></section>
@@ -47,6 +49,7 @@
     <div id="areas" class="areas"></div>
   </div>
 </main>
+<footer class="foot"><nav id="views" aria-label="다른 화면 보기"></nav></footer>
 <a class="admin-link" href="admin.html">관리자</a>
 </body>
 </html>
