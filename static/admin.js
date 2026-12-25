@@ -51,7 +51,7 @@ function showLogin(message = '', manager = !!session.token) {
 }
 
 // ---------- 틀 ----------
-const TABS = { screen: ['화면 관리', screenTab], users: ['회원', usersTab], logs: ['접속 기록', logsTab], backup: ['백업', backupTab] };
+const TABS = { screen: ['화면 관리', screenTab], menu: ['페이지별 메뉴', menuTab], users: ['회원', usersTab], logs: ['접속 기록', logsTab], backup: ['백업', backupTab] };
 function start(given) {
   state = given;
   if (!state.areas.some((a) => a.id === areaId)) areaId = state.areas[0]?.id || '';
@@ -60,7 +60,7 @@ function start(given) {
   app.replaceChildren(
     el('header', { class: 'top' }, el('div', { class: 'top-in' },
       el('a', { class: 'brand', href: 'admin.html' }, '천안고입지원단'), el('span', {}, state.all ? '총관리자' : `부관리자 ${state.who}`),
-      el('nav', {}, el('a', { href: 'index.html', target: '_blank' }, '웹페이지'), el('button', { type: 'button', onclick: attempt(async () => { await saving; await api('admin/logout'); admin.token = ''; state = null; showLogin(); }) }, '나가기')))),
+      el('nav', {}, el('a', { href: 'index.html', target: '_blank' }, '웹페이지'), el('button', { type: 'button', onclick: attempt(async () => { await saving; await api('admin/logout'); admin.token = ''; state = null; menuDrafts = {}; showLogin(); }) }, '나가기')))),
     el('main', { class: 'wrap' }, tabs.length > 1 && el('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, [name]]) => el('button', { type: 'button', role: 'tab', 'data-tab': k, onclick: () => openTab(k) }, name))), el('div', { id: 'view' })));
   openTab(tab);
 }
@@ -94,14 +94,14 @@ function bar(a) {
   go.disabled = !a.changed;
   return el('div', { class: 'bar' },
     el('span', { class: `state ${a.changed ? 'dirty' : ''}` }, a.changed ? '아직 게시하지 않은 변경 내용이 있습니다' : '웹페이지와 같은 상태입니다'),
-    button('이전 내용', () => showVersions(a)), button('미리보기', openPreview), go);
+    button('이전 내용', () => showVersions(a)), button('미리보기', () => openPreview()), go);
 }
-const openPreview = attempt(async () => {
+const openPreview = attempt(async (role) => {
   await saving;
   const frame = el('iframe', { title: '미리보기' }), box = el('div', { class: 'preview' }, frame);
   const tabs = Object.keys(PAGES).map((r) => el('button', { type: 'button', class: 'btn small', onclick: () => go(r) }, r));
   const go = (r) => { frame.src = `${PAGES[r]}?preview=1`; tabs.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === r))); };
-  go(area()?.audience[0] || '교직원');
+  go(role || area()?.audience[0] || '교직원');
   const d = dialog('미리보기', el('div', {}, el('div', { class: 'pills' }, tabs), box, el('div', { class: 'actions' },
     button('PC', () => box.classList.remove('phone')), button('휴대전화', () => box.classList.add('phone')), button('닫기', () => d.close(), 'main'))));
   d.style.width = 'min(1200px, calc(100vw - 32px))';
@@ -149,7 +149,9 @@ function row(arr, x, title, info, edit, ordered = true) {
   const node = el('div', { class: `row ${x.hidden ? 'off' : ''}`, draggable: ordered ? 'true' : null },
     el('button', { type: 'button', class: 'open', onclick: () => edit(x) }, title, el('small', {}, [x.hidden && '숨김', info].filter(Boolean).join(' · '))),
     ordered && [el('button', { type: 'button', class: 'icon', 'aria-label': `${title} 위로`, onclick: step(-1) }, '▲'), el('button', { type: 'button', class: 'icon', 'aria-label': `${title} 아래로`, onclick: step(1) }, '▼')]);
-  if (!ordered) return node;
+  return ordered ? sortable(node, arr, x, title, save) : node;
+}
+function sortable(node, arr, x, title, commit) {
   node.addEventListener('dragstart', (e) => { dragged = { arr, x }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', title); });
   node.addEventListener('dragend', () => { dragged = null; });
   node.addEventListener('dragover', (e) => { if (dragged?.arr === arr) { e.preventDefault(); node.classList.add('over'); } });
@@ -162,7 +164,7 @@ function row(arr, x, title, info, edit, ordered = true) {
     if (moving === x) { node.classList.remove('over'); return; }
     arr.splice(arr.indexOf(moving), 1);
     arr.splice(arr.indexOf(x), 0, moving);
-    save();
+    commit();
   });
   return node;
 }
@@ -240,11 +242,11 @@ function editFaq(q) {
   ], (f) => { put(arr, q, { id: q?.id || newId(), q: f.q.trim(), a: f.a.trim(), checked: f.checked.trim(), hidden: !!f.hidden }); save(); }, q && drop(arr, q));
 }
 const areaAct = async (body) => { await saving; start((await call('admin/area', body)).state); };
-function editArea(a) {
+function editArea(a, page = '교직원') {
   const boxes = state.members.sort((x, y) => x.name.localeCompare(y.name, 'ko')).map((m) => el('label', {}, el('input', { type: 'checkbox', name: 'managers', value: m.id, checked: a?.managers.includes(m.id) }), el('span', {}, m.name)));
   const d = editor(a ? '분야 설정' : '분야 추가', [
     field('분야 이름', 'name', a?.name, { required: true, maxlength: 30 }), field('짧은 설명', 'about', a?.about, { maxlength: 60 }),
-    el('div', { class: 'field' }, el('span', {}, '보여 줄 페이지'), el('div', { class: 'ticks' }, Object.keys(PAGES).map((r) => tick(r, 'audience', a ? a.audience.includes(r) : r === '교직원', { value: r })))),
+    el('div', { class: 'field' }, el('span', {}, '보여 줄 페이지'), el('div', { class: 'ticks' }, Object.keys(PAGES).map((r) => tick(r, 'audience', a ? a.audience.includes(r) : r === page, { value: r })))),
     el('div', { class: 'field' }, el('span', {}, '부관리자(가입을 마친 교직원)'), boxes.length ? [el('input', { type: 'search', placeholder: '성명이나 학교로 찾기', 'aria-label': '회원 찾기', oninput: (e) => boxes.forEach((b) => { b.hidden = !b.textContent.includes(e.target.value.trim()); }) }), el('div', { class: 'people' }, boxes)] : el('small', {}, '교직원이 가입하면 여기에서 고를 수 있습니다.')),
     el('p', { class: 'hint' }, '분야 설정은 확인을 누르면 바로 반영됩니다.'),
   ], async (f, data) => { await areaAct({ op: 'save', id: a?.id, name: f.name, about: f.about, managers: data.getAll('managers'), audience: data.getAll('audience') }); toast('저장했습니다.'); });
@@ -267,12 +269,69 @@ function screenTab() {
       changed.length > 1 && button(`바뀐 분야 ${changed.length}개 모두 게시`, attempt(async () => { await saving; let last; for (const x of state.areas.filter((y) => y.changed)) last = await call('admin/publish', { area: x.id, rev: x.rev }); start(last.state); toast('모두 게시했습니다.'); }), 'small')),
     bar(a),
     ...(state.all ? [el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, a.name),
-      button('앞으로', attempt(() => areaAct({ op: 'move', id: a.id, step: -1 })), 'small'), button('뒤로', attempt(() => areaAct({ op: 'move', id: a.id, step: 1 })), 'small'), button('이름·페이지·부관리자 설정', () => editArea(a), 'small')),
-      el('p', { class: 'hint' }, `${a.about ? `${a.about} / ` : ''}보이는 페이지: ${a.audience.join(', ')} / 부관리자: ${a.managerNames.join(', ') || '지정하지 않음'}`))] : []),
+      button('순서·보이기 설정', () => { menuPage = a.audience.includes(menuPage) ? menuPage : a.audience[0] || menuPage; openTab('menu'); }, 'small'), button('이름·페이지·부관리자 설정', () => editArea(a), 'small')),
+      el('p', { class: 'hint' }, `${a.about ? `${a.about} / ` : ''}보이는 페이지: ${a.audience.join(', ') || '없음(숨김)'} / 부관리자: ${a.managerNames.join(', ') || '지정하지 않음'}`))] : []),
     panel('공지', '페이지 맨 위에 나옵니다.', button('공지 추가', () => editNotice(), 'small'), c.notices.map((n) => row(c.notices, n, n.title, noticeState(n), editNotice))),
     panel('자료', '제목을 누르면 수정하고, 끌어 놓으면 순서가 바뀝니다.', button('자료 추가', () => editLink(), 'small'), c.links.map((l) => row(c.links, l, l.name, [l.year, l.about].filter(Boolean).join(' · '), editLink))),
     panel('할 일과 일정', '날짜에 맞춰 자동으로 나옵니다. 학생·보호자 페이지에서는 날짜를 비운 할 일이 준비 목록에 나옵니다.', [c.tasks.length > 0 && button('다음 해로 옮기기', nextYear, 'small'), button('할 일·일정 추가', () => editTask(), 'small')], tasks.map((t) => row(c.tasks, t, t.title, `${t.start ? `${t.start.slice(0, 4)}년 ` : ''}${period(t)} · ${t.kind === 'todo' ? `할 일(${t.who})` : '일정'}`, editTask, false))),
     panel('자주 묻는 질문', '', button('질문 추가', () => editFaq(), 'small'), c.faqs.map((q) => row(c.faqs, q, q.q, q.a ? q.checked : '답 없음', editFaq))));
+}
+
+// ---------- 페이지별 메뉴 ----------
+// 학생, 보호자, 교직원 페이지마다 보일 메뉴와 순서를 정합니다. 저장하면 바로 웹페이지에 반영됩니다.
+const BLOCKS = {
+  학생: [['todo', '나의 준비 목록', '날짜가 없는 할 일'], ['next', '다가오는 일정', '가까운 일정과 전체 일정'], ['schools', '고등학교 찾아보기', '유형별 학교 목록']],
+  보호자: [['dates', '꼭 챙길 날짜', '원서 접수, 면접·예비소집, 발표'], ['todo', '자녀와 확인할 일', '날짜가 없는 할 일'], ['kinds', '학교 유형 한눈에 보기', '유형별 학교 목록']],
+  교직원: [['week', '이번 주 할 일', '담임, 학년부별 업무'], ['next', '다가오는 일정', '가까운 일정과 전체 일정']],
+};
+let menuPage = '학생', menuDrafts = {};
+function savedMenu(page) {
+  const m = state.menu[page], place = (a) => (m.order.includes(a.id) ? m.order.indexOf(a.id) : 999);
+  return { show: state.areas.filter((a) => a.audience.includes(page)).sort((a, b) => place(a) - place(b)).map((a) => a.id), hide: [...m.hide] };
+}
+const sameMenu = (a, b) => a.show.join() === b.show.join() && [...a.hide].sort().join() === [...b.hide].sort().join();
+function menuTab() {
+  if (tab !== 'menu') return;
+  if (!state.menu) { $('#view').replaceChildren(el('section', { class: 'panel' }, el('p', {}, '구글 서버를 새 버전으로 바꾸면 쓸 수 있습니다. 설치 안내의 "구글 서버 바꾸기"를 따라 해 주세요.'))); return; }
+  const page = menuPage, saved = savedMenu(page), draft = menuDrafts[page] || saved, find = (id) => state.areas.find((a) => a.id === id);
+  draft.show = draft.show.filter(find); // 그사이 지운 분야는 뺍니다
+  const dirty = !sameMenu(draft, saved), edit = () => { menuDrafts[page] = draft; menuTab(); };
+  const isDirty = (r) => menuDrafts[r] && !sameMenu(menuDrafts[r], savedMenu(r));
+  const toggle = (title, on, change) => el('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, 'aria-label': `${title} 보이기`, onchange: change });
+  const count = (a) => [['자료', a.content.links], ['일정·할 일', a.content.tasks], ['질문', a.content.faqs]].map(([k, list]) => [k, list.filter((x) => !x.hidden).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(' · ') || '공개한 내용 없음';
+  const areaRow = (a) => {
+    const i = draft.show.indexOf(a.id), on = i >= 0, others = a.audience.filter((r) => r !== page);
+    const step = (n) => () => { const j = i + n; if (j < 0 || j >= draft.show.length) return; [draft.show[i], draft.show[j]] = [draft.show[j], draft.show[i]]; edit(); };
+    const node = el('div', { class: `row ${on ? '' : 'off'}`, draggable: on ? 'true' : null },
+      toggle(a.name, on, () => { if (on) draft.show.splice(i, 1); else draft.show.push(a.id); edit(); }),
+      el('button', { type: 'button', class: 'open', title: '내용 고치기', onclick: () => { areaId = a.id; openTab('screen'); } }, a.name, el('small', {}, `${count(a)}${others.length ? ` / ${others.join(', ')} 페이지에도 보임` : ''}`)),
+      on && [el('button', { type: 'button', class: 'icon', 'aria-label': `${a.name} 위로`, disabled: i === 0, onclick: step(-1) }, '▲'), el('button', { type: 'button', class: 'icon', 'aria-label': `${a.name} 아래로`, disabled: i === draft.show.length - 1, onclick: step(1) }, '▼')]);
+    return on ? sortable(node, draft.show, a.id, a.name, edit) : node;
+  };
+  const store = button('저장', attempt(async () => {
+    // 교직원만 보던 자료가 실수로 공개되지 않도록 한 번 더 묻습니다.
+    const opened = page === '교직원' ? [] : draft.show.map(find).filter((a) => a.audience.join() === '교직원');
+    if (opened.length && !confirm(`지금까지 교직원만 보던 분야입니다.\n\n${opened.map((a) => `- ${a.name}`).join('\n')}\n\n${page} 페이지에도 보이게 할까요?`)) return;
+    await saving;
+    const res = await call('admin/menu', { page, show: draft.show, hide: draft.hide });
+    delete menuDrafts[page];
+    start(res.state);
+    toast(`${page} 페이지의 메뉴를 바꿨습니다.`);
+  }), 'main');
+  const undo = button('되돌리기', () => { delete menuDrafts[page]; menuTab(); }), look = button('미리보기', () => openPreview(page));
+  const add = button('분야 추가', () => editArea(null, page), 'small');
+  store.disabled = undo.disabled = !dirty;
+  look.disabled = add.disabled = dirty; // 저장한 메뉴를 바탕으로 하는 기능입니다
+  const hidden = state.areas.filter((a) => !draft.show.includes(a.id));
+  $('#view').replaceChildren(
+    el('div', { class: 'area-tabs' }, Object.keys(PAGES).map((r) => el('button', { type: 'button', class: `btn ${isDirty(r) ? 'changed' : ''}`, 'aria-pressed': String(r === page), onclick: () => { menuPage = r; menuTab(); } }, `${r} 페이지`))),
+    el('div', { class: 'bar' }, el('span', { class: `state ${dirty ? 'dirty' : ''}` }, dirty ? '아직 저장하지 않았습니다' : '웹페이지와 같은 상태입니다'), undo, look, store),
+    el('div', { class: 'edit-groups' },
+      el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, '기본 메뉴')), el('p', { class: 'hint' }, '화면에서의 위치는 정해져 있고, 보일지만 고를 수 있습니다.'),
+        BLOCKS[page].map(([id, name, about]) => { const on = !draft.hide.includes(id); return el('div', { class: `row ${on ? '' : 'off'}` }, toggle(name, on, () => { if (on) draft.hide.push(id); else draft.hide.splice(draft.hide.indexOf(id), 1); edit(); }), el('span', { class: 'open' }, name, el('small', {}, about))); })),
+      el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, `분야 메뉴 ${draft.show.length}개`), add), el('p', { class: 'hint' }, '끌어 놓거나 화살표로 순서를 바꿉니다. 이름을 누르면 내용을 고칩니다.'),
+        draft.show.map((id) => areaRow(find(id))),
+        hidden.length > 0 && [el('h3', { class: 'sub-head' }, `${page} 페이지에서 숨긴 분야`), hidden.map(areaRow)])));
 }
 
 // ---------- 회원 ----------
@@ -383,7 +442,7 @@ function backupTab() {
     const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `천안고입지원단-백업-${state.today}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }), button('불러오기', () => file.click()), file), el('p', { class: 'hint' }, '분야별 공지, 자료, 일정, 질문이 담깁니다. 회원 명단과 부관리자 지정은 들어가지 않습니다. 게시한 내용을 되돌리려면 화면 관리의 "이전 내용"을 쓰세요.')));
+  }), button('불러오기', () => file.click()), file), el('p', { class: 'hint' }, '분야별 공지, 자료, 일정, 질문이 담깁니다. 회원 명단과 부관리자 지정, 페이지별 메뉴의 순서와 기본 메뉴 설정은 들어가지 않습니다. 게시한 내용을 되돌리려면 화면 관리의 "이전 내용"을 쓰세요.')));
 }
 
 if (admin.token) {

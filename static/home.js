@@ -48,6 +48,7 @@ function drawDates(coming) {
   $('#dates').replaceChildren(...[...groups].map(([name, list]) => el('section', {}, el('h3', {}, name), el('ul', { class: 'tasks' }, list.length ? list.map(taskRow) : none('남은 일정이 없습니다.')))));
 }
 // 학생, 보호자 페이지: 날짜가 없는 할 일은 준비 목록에, 날짜가 있는 것은 일정에 보여 줍니다.
+const shows = (block) => !data.hide?.includes(block); // 관리자가 숨긴 기본 메뉴인지 확인합니다
 function drawMine() {
   const todo = allTasks().filter((t) => !t.start && t.kind === 'todo'), coming = allTasks().filter((t) => t.start && lastDay(t) >= data.today).sort(byDate), next = coming.slice(0, 7);
   $('#lead').replaceChildren(...(next.length ? ['가장 가까운 일정은 ', el('strong', {}, next[0].title), `, ${period(next[0])}입니다.`] : ['예정된 일정이 없습니다.']));
@@ -136,6 +137,7 @@ function drawAreas() {
       a.managers.length > 0 && el('p', { class: 'hint' }, `담당: ${a.managers.join(', ')}`)));
   });
   $('#areas').replaceChildren(...cards);
+  $('#areas-title').hidden = !cards.length;
 }
 
 // ---------- 검색 ----------
@@ -146,7 +148,7 @@ function drawFound(query) {
     if (links.length + tasks.length + faqs.length) out.push(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, a.name)),
       links.length > 0 && el('div', { class: 'links' }, links.map(linkRow)), tasks.length > 0 && el('ul', { class: 'tasks' }, tasks.map(taskRow)), faqs.map(faqRow)));
   }
-  const schools = STAFF ? [] : SCHOOLS.filter((s) => hit(s.name, s.kind, s.sex, s.city, s.about, s.majors));
+  const schools = STAFF || !shows(PAGE === '보호자' ? 'kinds' : 'schools') ? [] : SCHOOLS.filter((s) => hit(s.name, s.kind, s.sex, s.city, s.about, s.majors));
   if (schools.length) out.unshift(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, '고등학교')), el('div', { class: 'links' }, schools.map(schoolCard))));
   $('#found').replaceChildren(...(out.length ? out : [el('p', { class: 'empty' }, `"${query.trim()}"에 맞는 내용이 없습니다.`)]));
 }
@@ -162,6 +164,18 @@ function draw() {
   $('#notices ul').replaceChildren(...notices.map((n) => el('li', {}, n.url ? el('a', { href: n.url, ...external }, n.title) : el('span', {}, n.title), n.end && el('small', {}, `${short(n.end)}까지`))));
   drawTasks();
   drawAreas();
+  drawBlocks();
+}
+function drawBlocks() {
+  document.querySelectorAll('[data-block]').forEach((b) => { b.hidden = !shows(b.dataset.block); });
+  document.querySelectorAll('.now').forEach((g) => {
+    const left = [...g.children].filter((b) => !b.hidden).length;
+    g.hidden = !left;
+    g.classList.toggle('one', left === 1);
+  });
+  // 머리말과 전체 일정은 바탕이 되는 메뉴를 숨기면 함께 숨깁니다.
+  $('#lead').hidden = !shows(STAFF ? 'week' : PAGE === '보호자' ? 'dates' : 'next');
+  if (!shows(PAGE === '보호자' ? 'dates' : 'next')) $('#year').hidden = true;
 }
 function show(next) {
   if (!data && !STAFF) { openArea = next.areas[0]?.id || ''; if (PAGE === '보호자') drawKinds(); else drawSchools(); }
@@ -212,6 +226,13 @@ function leaveForm() {
     el('p', {}, '이름과 완료 표시가 바로 지워지며 되돌릴 수 없습니다. 계속하려면 핀번호를 입력해 주세요.'), el('label', { class: 'field' }, el('span', {}, '핀번호'), input), error,
     el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '취소'), el('button', { class: 'btn danger' }, '탈퇴하기'))));
 }
+
+// ---------- 하단 안내: 세 페이지에 똑같이 나옵니다 ----------
+$('.foot').prepend(el('aside', { class: 'caution', 'aria-labelledby': 'caution' },
+  el('h2', { id: 'caution' }, '꼭 확인해 주세요'),
+  el('p', {}, '이 사이트는 고입 준비를 편리하게 돕기 위해 만든 참고용 페이지로, 정확하지 않거나 최신 내용과 다른 정보가 있을 수 있습니다. ',
+    el('strong', {}, '원서 접수, 전형 일정, 지원 자격 등 중요한 내용은 반드시 교육청의 공식 자료와 대조해 확인해 주세요.')),
+  el('a', { href: 'https://www.cne.go.kr/boardCnts/list.do?boardID=11124&m=0301&s=hischool', ...external }, '충남교육청 고입 자료실 열기')));
 
 // ---------- 시작 ----------
 const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : `index.html?role=${encodeURIComponent(session.saved?.role || PAGE)}`); };

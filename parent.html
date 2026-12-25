@@ -30,22 +30,22 @@
   <div id="main" hidden>
     <header class="lead"><h1>자녀의 고입, 함께 챙기기</h1><p id="lead"></p></header>
     <section id="notices" class="notices" hidden><h2>공지</h2><ul></ul></section>
-    <section class="box">
+    <section class="box" data-block="dates">
       <div class="box-head"><h2>꼭 챙길 날짜</h2><button id="all" class="btn small" type="button" aria-expanded="false">전체 일정 보기</button></div>
       <div id="dates" class="dates"></div>
     </section>
     <section id="year" class="box" hidden></section>
     <div class="now even gap">
-      <section class="box">
+      <section class="box" data-block="todo">
         <div class="box-head"><h2>자녀와 확인할 일</h2><small id="todo-count"></small></div>
         <ul id="todo" class="tasks"></ul>
       </section>
-      <section class="box">
+      <section class="box" data-block="kinds">
         <div class="box-head"><h2>학교 유형 한눈에 보기</h2></div>
         <div id="kinds"></div>
       </section>
     </div>
-    <h2 class="section-title">안내 자료</h2>
+    <h2 id="areas-title" class="section-title">안내 자료</h2>
     <div id="areas" class="areas"></div>
   </div>
 </main>
