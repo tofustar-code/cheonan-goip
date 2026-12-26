@@ -1,12 +1,8 @@
-import { $, PAGES, api, session } from './common.js';
+import { $, PAGES, api, dressSite, savedSite, session } from './common.js';
 
 const who = $('#who'), fresh = $('#fresh'), error = $('#error');
 const show = (message) => { error.textContent = message; error.hidden = !message; };
-const ABOUT = {
-  학생: '나의 준비 목록과 다가오는 일정, 고등학교 정보를 볼 수 있습니다.',
-  보호자: '꼭 챙길 날짜와 자녀와 확인할 일, 학교 유형을 볼 수 있습니다.',
-  교직원: '이번 주 고입 업무와 지침, 서식, 상담 자료를 볼 수 있습니다.',
-};
+let site = dressSite(savedSite());
 let role = '학생', mode = 'login', first = null;
 
 function setMode(next) {
@@ -26,7 +22,7 @@ function open(next) {
   first = null;
   document.body.dataset.role = role; // 고른 구분의 색으로 바꿉니다
   document.querySelectorAll('.roles button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.role === role)));
-  $('#about').textContent = ABOUT[role];
+  $('#about').textContent = site.about[role];
   $('#school-label').textContent = role === '보호자' ? '자녀가 다니는 학교' : '학교';
   $('#name-label').textContent = role === '보호자' ? '보호자 성명' : role === '학생' ? '이름' : '성명';
   $('#staff-note').hidden = role !== '교직원';
@@ -97,7 +93,9 @@ function start(message = '') {
   if (saved?.role === role) { who.school.value = saved.school; who.elements.name.value = saved.name; who.pin.focus(); }
   show(message);
 }
-autoLogin().then((went) => { if (!went) start(); }, (e) => {
+// 관리자가 바꾼 이름과 소개는 뒤에서 받아 바꿉니다.
+const refreshSite = () => api('site').then((r) => { site = dressSite(r.site); $('#about').textContent = site.about[role]; }).catch(() => {});
+autoLogin().then((went) => { if (!went) { start(); refreshSite(); } }, (e) => {
   if (e.status === 401) session.clear();
   start(e.status === 401 ? '' : e.message);
 });

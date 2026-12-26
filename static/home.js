@@ -1,10 +1,11 @@
-import { $, PAGES, addDays, admin, api, dday, dialog, el, lastDay, period, preview, session, short, toast, wholeMonths } from './common.js';
+import { $, PAGES, addDays, admin, api, dday, dialog, dressSite, el, lastDay, onReturn, period, preview, savedSite, session, short, siteOf, toast, wholeMonths } from './common.js';
 import { KINDS, SCHOOLS } from './schools.js';
 
 const external = { target: '_blank', rel: 'noopener noreferrer' };
 const plain = (s) => String(s).normalize('NFC').toLowerCase().replace(/\s/g, '');
 const WHO = 'cheonan-goip-who', PAGE = document.body.dataset.role, STAFF = PAGE === '교직원';
-let data = null, openArea = '', done = new Set();
+let data = null, openArea = '', done = new Set(), site = siteOf(savedSite()), schools = SCHOOLS, kinds = KINDS, schoolText = '';
+const changed = new Map(); // 이 화면에서 바꾼 완료 표시. 뒤늦게 온 옛 내용이 표시를 되돌리지 않게 합니다
 
 const allTasks = () => data.areas.flatMap((a) => a.tasks);
 const byDate = (a, b) => (a.start || '9').localeCompare(b.start || '9') || lastDay(a).localeCompare(lastDay(b));
@@ -17,8 +18,9 @@ function check(t) {
     type: 'checkbox', checked: done.has(t.id), disabled: preview, 'aria-label': `${t.title} 완료`,
     onchange: async () => {
       const on = box.checked;
+      changed.set(t.id, on);
       mark(t.id, on);
-      try { await api('done', { id: t.id, on }); remember(); } catch (e) { mark(t.id, !on); toast(e.message); }
+      try { await api('done', { id: t.id, on }); remember(); } catch (e) { changed.delete(t.id); mark(t.id, !on); toast(e.message); }
     },
   });
   return box;
@@ -85,6 +87,11 @@ function drawYear() {
   $('#year').replaceChildren(el('div', { class: 'box-head' }, el('h2', {}, '전체 일정')),
     el('div', { class: 'months' }, [...months].map(([k, list]) => el('section', {}, el('h3', {}, k), el('ul', { class: 'tasks' }, list.map(taskRow))))));
 }
+function drawWho() {
+  const now = $('#who').value || localStorage.getItem(WHO) || '';
+  $('#who').replaceChildren(el('option', { value: '' }, '모든 담당'), ...site.who.map((w) => el('option', { value: w }, w)));
+  $('#who').value = site.who.includes(now) ? now : '';
+}
 if (STAFF) {
   $('#who').value = localStorage.getItem(WHO) || '';
   $('#who').addEventListener('change', (e) => { localStorage.setItem(WHO, e.target.value); drawTasks(); });
@@ -99,22 +106,22 @@ $('#all').addEventListener('click', (e) => {
 
 // ---------- 고등학교 찾아보기 ----------
 let kind = '';
-const schoolCard = (s) => el('a', { class: 'link', href: s.url, ...external }, el('strong', {}, s.name),
+const schoolCard = (s) => el(s.url ? 'a' : 'div', { class: 'link', ...(s.url ? { href: s.url, ...external } : {}) }, el('strong', {}, s.name),
   el('small', {}, [s.kind, s.term && `${s.term} 전형`, s.sex && (s.sex === '공학' ? '남녀공학' : `${s.sex}학교`), s.city !== '천안시' && s.city].filter(Boolean).join(' · ')),
   (s.about || s.majors) && el('small', {}, [s.about, s.majors].filter(Boolean).join(' / ')));
 function drawSchools() {
   const pick = (label, value) => el('button', { type: 'button', class: 'btn small', 'aria-pressed': String(kind === value), onclick: () => { kind = value; drawSchools(); } }, label);
-  $('#schools').replaceChildren(el('div', { class: 'pills' }, pick(`전체 ${SCHOOLS.length}`, ''), KINDS.map((k) => pick(`${k} ${SCHOOLS.filter((s) => s.kind === k).length}`, k))),
-    el('div', { class: 'links' }, SCHOOLS.filter((s) => !kind || s.kind === kind).map(schoolCard)),
-    el('p', { class: 'hint' }, '학교 이름을 누르면 누리집이 열립니다. 학과와 모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.'));
+  $('#schools').replaceChildren(el('div', { class: 'pills' }, pick(`전체 ${schools.length}`, ''), kinds.map((k) => pick(`${k} ${schools.filter((s) => s.kind === k).length}`, k))),
+    el('div', { class: 'links' }, schools.filter((s) => !kind || s.kind === kind).map(schoolCard)),
+    el('p', { class: 'hint' }, site.schoolNote));
 }
 
 // 보호자 페이지: 유형마다 전형 시기와 학교를 접어서 보여 줍니다.
 function drawKinds() {
-  $('#kinds').replaceChildren(...KINDS.map((k) => {
-    const list = SCHOOLS.filter((s) => s.kind === k), terms = [...new Set(list.map((s) => s.term))];
+  $('#kinds').replaceChildren(...kinds.map((k) => {
+    const list = schools.filter((s) => s.kind === k), terms = [...new Set(list.map((s) => s.term))];
     return el('details', { class: 'faq' }, el('summary', {}, k, el('small', {}, [terms.length === 1 && terms[0] && `${terms[0]} 전형`, `${list.length}곳`].filter(Boolean).join(' · '))), el('div', { class: 'links' }, list.map(schoolCard)));
-  }), el('p', { class: 'hint' }, '모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.'));
+  }), el('p', { class: 'hint' }, site.schoolNote));
 }
 
 // ---------- 분야별 자료 ----------
@@ -148,8 +155,8 @@ function drawFound(query) {
     if (links.length + tasks.length + faqs.length) out.push(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, a.name)),
       links.length > 0 && el('div', { class: 'links' }, links.map(linkRow)), tasks.length > 0 && el('ul', { class: 'tasks' }, tasks.map(taskRow)), faqs.map(faqRow)));
   }
-  const schools = STAFF || !shows(PAGE === '보호자' ? 'kinds' : 'schools') ? [] : SCHOOLS.filter((s) => hit(s.name, s.kind, s.sex, s.city, s.about, s.majors));
-  if (schools.length) out.unshift(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, '고등학교')), el('div', { class: 'links' }, schools.map(schoolCard))));
+  const found = STAFF || !shows(PAGE === '보호자' ? 'kinds' : 'schools') ? [] : schools.filter((s) => hit(s.name, s.kind, s.sex, s.city, s.about, s.majors));
+  if (found.length) out.unshift(el('section', { class: 'box' }, el('div', { class: 'box-head' }, el('h2', {}, '고등학교')), el('div', { class: 'links' }, found.map(schoolCard))));
   $('#found').replaceChildren(...(out.length ? out : [el('p', { class: 'empty' }, `"${query.trim()}"에 맞는 내용이 없습니다.`)]));
 }
 
@@ -178,9 +185,24 @@ function drawBlocks() {
   if (!shows(PAGE === '보호자' ? 'dates' : 'next')) $('#year').hidden = true;
 }
 function show(next) {
-  if (!data && !STAFF) { openArea = next.areas[0]?.id || ''; if (PAGE === '보호자') drawKinds(); else drawSchools(); }
+  if (!data && !STAFF) openArea = next.areas[0]?.id || '';
   data = next;
   done = new Set(data.done);
+  for (const [id, on] of changed) if (on) done.add(id); else done.delete(id);
+  site = dressSite(data.site || {});
+  $('#head').textContent = site.heads[PAGE];
+  drawCaution();
+  if (STAFF) drawWho();
+  else {
+    const given = data.site?.schools, text = JSON.stringify([given, site.schoolNote]);
+    if (text !== schoolText) { // 학교 목록이 바뀐 때만 다시 그려 펼쳐 둔 것이 접히지 않게 합니다
+      schoolText = text;
+      schools = given ? given.filter((s) => !s.hidden) : SCHOOLS;
+      kinds = [...new Set([...KINDS, ...schools.map((s) => s.kind)])].filter((k) => schools.some((s) => s.kind === k));
+      if (!kinds.includes(kind)) kind = '';
+      if (PAGE === '보호자') drawKinds(); else drawSchools();
+    }
+  }
   account();
   draw();
 }
@@ -228,27 +250,31 @@ function leaveForm() {
 }
 
 // ---------- 하단 안내: 세 페이지에 똑같이 나옵니다 ----------
-$('.foot').prepend(el('aside', { class: 'caution', 'aria-labelledby': 'caution' },
+const caution = el('aside', { class: 'caution', 'aria-labelledby': 'caution' });
+$('.foot').prepend(caution);
+function drawCaution() { caution.replaceChildren(
   el('h2', { id: 'caution' }, '꼭 확인해 주세요'),
-  el('p', {}, '이 사이트는 고입 준비를 편리하게 돕기 위해 만든 참고용 페이지로, 정확하지 않거나 최신 내용과 다른 정보가 있을 수 있습니다. ',
-    el('strong', {}, '원서 접수, 전형 일정, 지원 자격 등 중요한 내용은 반드시 교육청의 공식 자료와 대조해 확인해 주세요.')),
-  el('a', { href: 'https://www.cne.go.kr/boardCnts/list.do?boardID=11124&m=0301&s=hischool', ...external }, '충남교육청 고입 자료실 열기')));
+  el('p', {}, `${site.caution} `, el('strong', {}, site.cautionBold)),
+  el('a', { href: site.cautionUrl, ...external }, site.cautionName)); }
+drawCaution();
 
 // ---------- 시작 ----------
 const leave = () => { if (preview) admin.token = ''; else session.clear(); location.replace(preview ? 'admin.html' : `index.html?role=${encodeURIComponent(session.saved?.role || PAGE)}`); };
 if (!(preview ? admin.token : session.token)) leave();
 else {
   // 자동 접속 기기에서는 지난번 화면을 먼저 보여 주고, 새 내용이 있으면 바꿉니다.
-  const last = preview || session.lastHome?.page !== PAGE ? null : session.lastHome;
+  const last = preview ? null : session.homeOf(PAGE);
   if (last) show(last);
-  try {
+  const refresh = async () => { try {
     const fresh = await api('home', { page: PAGE });
     if (JSON.stringify(fresh) !== JSON.stringify(data)) show(fresh);
-    if (!preview) session.lastHome = fresh;
+    if (!preview) { data.done = [...done]; session.lastHome = data; }
   } catch (e) {
     if (e.status === 401) leave();
     else if (e.status === 403 && !preview) location.replace('index.html');
-    else if (last) toast(e.message);
+    else if (data) toast('새 내용을 받지 못해 지난번 화면을 보여 드립니다.');
     else $('#empty').textContent = e.message;
-  }
+  } };
+  refresh();
+  onReturn(refresh);
 }

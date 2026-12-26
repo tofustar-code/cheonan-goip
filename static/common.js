@@ -1,6 +1,9 @@
 // 모든 화면이 함께 쓰는 기능
 import { SERVER } from './config.js';
 
+// 조금 오래된 브라우저(2022년 이전)에는 없는 기능을 채웁니다.
+AbortSignal.timeout ??= (ms) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+
 // 회원 구분마다 들어가는 페이지
 export const PAGES = { 학생: 'student.html', 보호자: 'parent.html', 교직원: 'staff.html' };
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -41,11 +44,13 @@ export const session = {
   forget() { this.clear(); localStorage.removeItem(SAVED); },
   get saved() { try { return JSON.parse(localStorage.getItem(SAVED)); } catch { return null; } },
   // clear: 로그인 기간이 끝났을 때. 구분, 학교, 이름은 남겨 다음 로그인 때 채워 줍니다.
-  clear() { for (const s of [localStorage, sessionStorage]) { s.removeItem(KEY); s.removeItem(HOME); } },
+  clear() { for (const s of [localStorage, sessionStorage]) { s.removeItem(KEY); Object.keys(s).filter((k) => k.startsWith(HOME)).forEach((k) => s.removeItem(k)); } },
   // 화면을 바로 보여 주려고 마지막 내용을 로그인 정보와 같은 곳에 보관합니다.
   get store() { return sessionStorage.getItem(KEY) ? sessionStorage : localStorage; },
   get lastHome() { try { return JSON.parse(this.store.getItem(HOME)); } catch { return null; } },
-  set lastHome(data) { try { if (this.token) this.store.setItem(HOME, JSON.stringify(data)); } catch { /* 저장 공간이 부족하면 건너뜁니다 */ } },
+  // 교직원은 세 화면을 오가므로 화면마다 따로 보관합니다.
+  homeOf(page) { try { return JSON.parse(this.store.getItem(`${HOME}-${page}`)); } catch { return null; } },
+  set lastHome(data) { try { if (this.token) { this.store.setItem(HOME, JSON.stringify({ me: data.me })); this.store.setItem(`${HOME}-${data.page}`, JSON.stringify(data)); } } catch { /* 저장 공간이 부족하면 건너뜁니다 */ } },
 };
 export const admin = {
   get token() { return sessionStorage.getItem(ADMIN) || ''; },
@@ -61,7 +66,7 @@ function deviceName() {
 }
 
 // ---------- 서버 요청 ----------
-const READS = new Set(['home', 'admin/state', 'admin/users', 'admin/logs']);
+const READS = new Set(['home', 'site', 'admin/state', 'admin/users', 'admin/logs']);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function api(action, body = {}) {
   if (!SERVER) throw Object.assign(new Error('아직 설정이 끝나지 않았습니다. config.js에 구글 웹 앱 주소를 넣어 주세요.'), { status: 503 });
@@ -74,7 +79,7 @@ export async function api(action, body = {}) {
   for (let left = READS.has(action) ? 2 : 0; ; left--) {
     let data;
     try {
-      const res = await fetch(SERVER, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      const res = await fetch(SERVER, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(READS.has(action) ? 60000 : 330000) });
       data = await res.json();
     } catch {
       if (left > 0) { await wait(600 + Math.random() * 1200); continue; }
@@ -83,6 +88,37 @@ export async function api(action, body = {}) {
     if (data.error) throw Object.assign(new Error(data.error), { status: data.status });
     return data;
   }
+}
+
+// ---------- 사이트 내용 ----------
+// 관리자 화면의 '사이트 내용'에서 바꾸는 글자입니다. 정하지 않은 것은 여기 적힌 기본 글자가 나옵니다.
+export const SITE = {
+  title: '천안고입지원단', intro: '천안 지역 중학생의 고등학교 입학을 돕습니다.',
+  about: { 학생: '나의 준비 목록과 다가오는 일정, 고등학교 정보를 볼 수 있습니다.', 보호자: '꼭 챙길 날짜와 자녀와 확인할 일, 학교 유형을 볼 수 있습니다.', 교직원: '이번 주 고입 업무와 지침, 서식, 상담 자료를 볼 수 있습니다.' },
+  heads: { 학생: '나의 고입 준비', 보호자: '자녀의 고입, 함께 챙기기', 교직원: '고입 업무' },
+  caution: '이 사이트는 고입 준비를 편리하게 돕기 위해 만든 참고용 페이지로, 정확하지 않거나 최신 내용과 다른 정보가 있을 수 있습니다.',
+  cautionBold: '원서 접수, 전형 일정, 지원 자격 등 중요한 내용은 반드시 교육청의 공식 자료와 대조해 확인해 주세요.',
+  cautionName: '충남교육청 고입 자료실 열기', cautionUrl: 'https://www.cne.go.kr/boardCnts/list.do?boardID=11124&m=0301&s=hischool',
+  schoolNote: '학교 이름을 누르면 누리집이 열립니다. 학과와 모집 방법은 바뀔 수 있으니 그해 입학 요강을 꼭 확인하세요.',
+  who: ['담임', '학년부'],
+};
+const SITE_KEY = 'cheonan-goip-site';
+export const savedSite = () => { try { return JSON.parse(localStorage.getItem(SITE_KEY)) || {}; } catch { return {}; } };
+export function siteOf(given) { return { ...SITE, ...given, about: { ...SITE.about, ...given?.about }, heads: { ...SITE.heads, ...given?.heads } }; }
+export function dressSite(given) {
+  const site = siteOf(given);
+  for (const n of document.querySelectorAll('[data-site]')) n.textContent = site[n.dataset.site];
+  document.title = document.title.replace(/[^|]*$/, (s) => (s.startsWith(' ') ? ' ' : '') + site.title);
+  if (!preview && given) try { localStorage.setItem(SITE_KEY, JSON.stringify({ title: given.title, intro: given.intro, about: given.about })); } catch { /* 다음에 다시 */ }
+  return site;
+}
+// 화면을 오래 두었다가 돌아오면 새 내용을 받습니다.
+export function onReturn(run, minutes = 10) {
+  let left = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) left = Date.now();
+    else if (left && Date.now() - left > minutes * 60000 && !$('dialog[open]')) { left = 0; run(); }
+  });
 }
 
 // ---------- 날짜 ----------
@@ -108,14 +144,14 @@ export function dday(t, today) {
 let toastTimer;
 export function toast(message) {
   $('.toast')?.remove();
-  document.body.append(el('div', { class: 'toast', role: 'status' }, message));
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(el('div', { class: 'toast', role: 'status' }, message)); // 열린 창이 있으면 그 위에 보이게 합니다
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('.toast')?.remove(), 4000);
 }
 
 export function dialog(title, content, { wide, onclose } = {}) {
   const d = el('dialog', { class: wide ? 'wide' : null }, el('h2', {}, title), content);
-  d.addEventListener('close', () => { d.remove(); onclose?.(); });
+  d.addEventListener('close', () => { const t = d.querySelector('.toast'); if (t) document.body.append(t); d.remove(); onclose?.(); });
   document.body.append(d);
   d.showModal();
   return d;

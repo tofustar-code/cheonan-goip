@@ -1,4 +1,5 @@
-import { $, PAGES, addDays, admin, api, dialog, el, period, session, toast, wholeMonths } from './common.js';
+import { $, PAGES, SITE, addDays, admin, api, dialog, el, onReturn, period, session, siteOf, toast, wholeMonths } from './common.js';
+import { KINDS, SCHOOLS } from './schools.js';
 import { qrSvg } from './qr.js';
 
 const app = $('#app');
@@ -51,16 +52,24 @@ function showLogin(message = '', manager = !!session.token) {
 }
 
 // ---------- 틀 ----------
-const TABS = { screen: ['화면 관리', screenTab], menu: ['페이지별 메뉴', menuTab], users: ['회원', usersTab], logs: ['접속 기록', logsTab], backup: ['백업', backupTab] };
+const TABS = { screen: ['화면 관리', screenTab], menu: ['페이지별 메뉴', menuTab], site: ['사이트 내용', siteTab], users: ['회원', usersTab], logs: ['접속 기록', logsTab], backup: ['백업', backupTab] };
+// 저장하지 못한 채 로그아웃되면 이 창에 잠시 두었다가, 다시 로그인하면 이어서 저장합니다.
+const LEFT = 'cheonan-goip-unsaved';
+const leftOver = () => { try { return JSON.parse(sessionStorage.getItem(LEFT)) || {}; } catch { return {}; } };
+function keepLeft(id, rev, content) { try { const all = leftOver(); sessionStorage.setItem(LEFT, JSON.stringify({ ...all, [id]: { rev: all[id]?.rev ?? rev, content } })); } catch { /* 저장 공간 부족 */ } }
 function start(given) {
   state = given;
+  const left = leftOver(), again = state.areas.filter((a) => left[a.id]?.rev === a.rev);
+  sessionStorage.removeItem(LEFT);
+  again.forEach((a) => { a.content = left[a.id].content; });
+  if (again.length) setTimeout(() => { again.forEach((a) => save(a)); toast('로그아웃되기 전에 바꾼 내용을 이어서 저장했습니다.'); });
   if (!state.areas.some((a) => a.id === areaId)) areaId = state.areas[0]?.id || '';
   document.body.className = '';
   const tabs = Object.entries(TABS).filter(([k]) => state.all || k === 'screen');
   app.replaceChildren(
     el('header', { class: 'top' }, el('div', { class: 'top-in' },
       el('a', { class: 'brand', href: 'admin.html' }, '천안고입지원단'), el('span', {}, state.all ? '총관리자' : `부관리자 ${state.who}`),
-      el('nav', {}, el('a', { href: 'index.html', target: '_blank' }, '웹페이지'), el('button', { type: 'button', onclick: attempt(async () => { await saving; await api('admin/logout'); admin.token = ''; state = null; menuDrafts = {}; showLogin(); }) }, '나가기')))),
+      el('nav', {}, el('a', { href: 'index.html', target: '_blank' }, '웹페이지'), el('button', { type: 'button', onclick: attempt(async () => { await saving; await api('admin/logout'); admin.token = ''; state = null; lastUsers = null; menuDrafts = {}; showLogin(); }) }, '나가기')))),
     el('main', { class: 'wrap' }, tabs.length > 1 && el('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, [name]]) => el('button', { type: 'button', role: 'tab', 'data-tab': k, onclick: () => openTab(k) }, name))), el('div', { id: 'view' })));
   openTab(tab);
 }
@@ -77,14 +86,25 @@ function openTab(name) {
 function save(a = area()) {
   a.changed = true;
   const content = structuredClone(a.content);
-  saving = saving.then(async () => {
-    try { a.rev = (await call('admin/draft', { area: a.id, content, rev: a.rev })).rev; } catch (e) {
+  // 저장에 성공했으면 true를 돌려줍니다.
+  const work = saving.then(async () => {
+    if (!state) { if (leftOver()[a.id]) keepLeft(a.id, a.rev, content); return false; } // 앞의 저장에서 로그아웃됐으면 더 나중 내용으로 바꿔 둡니다
+    const rev = a.rev, send = async () => { a.rev = (await call('admin/draft', { area: a.id, content, rev })).rev; return true; };
+    try { return await send(); } catch (e) {
+      if (e.status === 401) { keepLeft(a.id, rev, content); return false; }
+      if (!e.status || e.status >= 500) try { // 연결이 끊겼으면 저장됐는지 확인하고, 안 됐으면 한 번 더 저장합니다
+        const now = (await call('admin/state')).areas.find((x) => x.id === a.id)?.rev;
+        if (now === rev + 1) { a.rev = now; return true; }
+        if (now === rev) return await send();
+      } catch { /* 아래에서 안내 */ }
       toast(e.message);
-      if (e.status !== 401) await attempt(reload)();
+      await reload().catch(() => toast('저장하지 못했습니다. 인터넷 연결을 확인하고 새로 고쳐 주세요.'));
+      return false;
     }
   });
+  saving = work;
   screenTab();
-  return saving;
+  return work;
 }
 const after = (action, message) => async (body) => { await saving; start((await call(action, body)).state); toast(message); };
 const publishArea = after('admin/publish', '웹페이지에 게시했습니다.');
@@ -114,7 +134,8 @@ function showVersions(a) {
 }
 
 // ---------- 공통 입력 창 ----------
-function field(label, name, value = '', { options, rows, ...rest } = {}, hint) {
+function field(label, name, value, { options, rows, ...rest } = {}, hint) {
+  value ??= '';
   const input = options ? el('select', { name }, options.map(([v, t]) => el('option', { value: v, selected: v === value }, t)))
     : rows ? el('textarea', { name, rows, value, ...rest }) : el('input', { name, value, ...rest });
   return el('label', { class: 'field' }, el('span', {}, label), input, hint && el('small', {}, hint));
@@ -198,11 +219,15 @@ function editLink(l) {
       state.areas.length > 1 && field('분야', 'area', a.id, { options: state.areas.map((x) => [x.id, x.name]) })),
     tick('"새로 바뀜" 표시를 7일간 붙이기', 'mark', !l), tick('웹페이지에서 숨기기', 'hidden', l?.hidden),
     tick('이 자료에 학생 정보가 없음을 확인했습니다', 'safe', false, { required: true }),
-  ], (f) => {
+  ], async (f) => {
     const next = { id: l?.id || newId(), name: f.name.trim(), url: checkUrl(f.url.trim(), true), about: f.about.trim(), year: f.year.trim(), hidden: !!f.hidden, updated: f.mark ? state.today : l?.updated || '' };
     const target = state.areas.find((x) => x.id === f.area) || a;
     if (target === a) put(a.content.links, l, next);
-    else { target.content.links.push(next); save(target); if (!l) return; a.content.links.splice(a.content.links.indexOf(l), 1); }
+    else { // 옮길 분야에 저장된 것을 확인한 뒤에만 원래 분야에서 뺍니다
+      target.content.links.push(next);
+      if (!(await save(target)) || !l) return;
+      a.content.links.splice(a.content.links.indexOf(l), 1);
+    }
     save(a);
   }, l && drop(a.content.links, l));
 }
@@ -211,7 +236,7 @@ function editTask(t) {
   if (t?.ref && !refs.some(([id]) => id === t.ref)) refs.unshift([t.ref, '(다른 분야의 자료)']);
   editor(t ? '할 일·일정 수정' : '할 일·일정 추가', [
     field('제목', 'title', t?.title, { required: true, maxlength: 100 }),
-    el('div', { class: 'pair' }, field('종류', 'kind', t?.kind || 'todo', { options: [['todo', '할 일(완료 표시)'], ['event', '일정(날짜 안내)']] }), field('담당', 'who', t?.who || '전체', { options: ['전체', '담임', '학년부'].map((x) => [x, x]) }),
+    el('div', { class: 'pair' }, field('종류', 'kind', t?.kind || 'todo', { options: [['todo', '할 일(완료 표시)'], ['event', '일정(날짜 안내)']] }), field('담당', 'who', t?.who || '전체', { options: [...new Set(['전체', ...siteOf(state.site).who, t?.who || '전체'])].map((x) => [x, x]) }),
       field('시작일', 'start', t?.start, { type: 'date' }), field('종료일(선택)', 'end', t?.end, { type: 'date' })),
     el('p', { class: 'hint' }, '1일부터 말일까지로 넣으면 "3월"처럼 표시됩니다. 비워 두면 "시기 미정"입니다.'),
     field('나이스 메뉴(선택)', 'path', t?.path, { rows: 2, maxlength: 500 }), field('참고(선택)', 'note', t?.note, { rows: 3, maxlength: 1500 }),
@@ -224,8 +249,10 @@ function editTask(t) {
 }
 // 새 학년도 준비: 요일이 맞도록 364일 뒤로 옮기고, 달 전체인 것은 다음 해 같은 달로 옮깁니다.
 function nextYear() {
-  const a = area();
-  if (!confirm(`"${a.name}"의 할 일과 일정 ${a.content.tasks.length}건을 다음 해로 옮길까요?\n요일은 그대로 두고 날짜를 옮기므로, 게시하기 전에 실제 날짜를 확인해 주세요. 회원들의 완료 표시는 새로 시작합니다.`)) return;
+  const a = area(), dates = a.content.tasks.flatMap((t) => [t.start, t.end]).filter(Boolean).sort();
+  if (!dates.length) { toast('날짜가 있는 일정이 없습니다.'); return; }
+  if (dates[0] > addDays(state.today, 150) && !confirm(`가장 이른 날짜가 ${dates[0]}입니다. 이미 다음 해로 옮긴 것 같습니다.\n그래도 한 해 더 옮길까요?`)) return;
+  if (!confirm(`"${a.name}"의 할 일과 일정 ${a.content.tasks.length}건을 다음 해로 옮길까요?\n지금 날짜: ${dates[0]} ~ ${dates.at(-1)}\n요일은 그대로 두고 날짜를 옮기므로, 게시하기 전에 실제 날짜를 확인해 주세요. 회원들의 완료 표시는 새로 시작합니다.`)) return;
   const month = (d, last) => { const y = +d.slice(0, 4) + 1, m = +d.slice(5, 7); return last ? new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) : `${y}${d.slice(4)}`; };
   a.content.tasks = a.content.tasks.map((t) => {
     const whole = t.start && wholeMonths(t), shift = (d, last) => (!d ? '' : whole ? month(d, last) : addDays(d, 364));
@@ -257,6 +284,17 @@ function editArea(a, page = '교직원') {
     toast('삭제했습니다.');
   }), 'danger left'));
 }
+async function publishAll() {
+  await saving;
+  const list = state.areas.filter((x) => x.changed).map((x) => ({ area: x.id, rev: x.rev }));
+  let last;
+  try { last = await call('admin/publish/all', { areas: list }); } catch (e) {
+    if (e.status !== 404) throw e;
+    for (const x of list) last = await call('admin/publish', x); // 서버 코드가 예전 것일 때
+  }
+  start(last.state);
+  toast('모두 게시했습니다.');
+}
 function screenTab() {
   if (tab !== 'screen') return;
   const a = area();
@@ -266,7 +304,7 @@ function screenTab() {
   $('#view').replaceChildren(
     el('div', { class: 'area-tabs' }, state.areas.map((x) => el('button', { type: 'button', class: `btn ${x.changed ? 'changed' : ''}`, 'aria-pressed': String(x === a), onclick: () => { areaId = x.id; screenTab(); } }, x.name)),
       state.all && button('분야 추가', () => editArea(), 'small'),
-      changed.length > 1 && button(`바뀐 분야 ${changed.length}개 모두 게시`, attempt(async () => { await saving; let last; for (const x of state.areas.filter((y) => y.changed)) last = await call('admin/publish', { area: x.id, rev: x.rev }); start(last.state); toast('모두 게시했습니다.'); }), 'small')),
+      changed.length > 1 && button(`바뀐 분야 ${changed.length}개 모두 게시`, attempt(publishAll), 'small')),
     bar(a),
     ...(state.all ? [el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, a.name),
       button('순서·보이기 설정', () => { menuPage = a.audience.includes(menuPage) ? menuPage : a.audience[0] || menuPage; openTab('menu'); }, 'small'), button('이름·페이지·부관리자 설정', () => editArea(a), 'small')),
@@ -334,6 +372,52 @@ function menuTab() {
         hidden.length > 0 && [el('h3', { class: 'sub-head' }, `${page} 페이지에서 숨긴 분야`), hidden.map(areaRow)])));
 }
 
+// ---------- 사이트 내용 ----------
+// 이름과 안내 문구, 고등학교 목록, 담당 이름. 저장하면 바로 웹페이지에 반영됩니다.
+async function saveSite(patch, message = '저장했습니다. 웹페이지에 바로 반영됩니다.') {
+  try { state.site = (await call('admin/site', { patch })).site; } catch (e) { throw e.status === 404 ? new Error('구글 서버를 새 버전으로 배포한 뒤에 쓸 수 있습니다.') : e; }
+  siteTab(); toast(message);
+}
+const TEXTS = [['title', '사이트 이름', 30], ['intro', '첫 화면 소개', 100], ['about', '로그인 창 안내', 150], ['heads', '페이지 제목', 40], ['caution', '하단 안내', 400], ['cautionBold', '하단 안내(굵은 글자)', 300], ['cautionName', '하단 링크 이름', 40], ['cautionUrl', '하단 링크 주소', 2000], ['schoolNote', '고등학교 목록 아래 안내', 200]];
+function editTexts() {
+  const now = state.site || {}, flat = TEXTS.flatMap(([k, label, max]) => (typeof SITE[k] === 'object' ? Object.keys(PAGES).map((r) => [k, r, `${label}: ${r}`, max]) : [[k, '', label, max]]));
+  const d = editor('이름과 안내 문구', [el('p', { class: 'hint' }, '비워 두면 흐리게 보이는 기본 글자가 나옵니다.'), ...flat.map(([k, r, label, max]) => field(label, k + r, r ? now[k]?.[r] : now[k], { maxlength: max, placeholder: r ? SITE[k][r] : SITE[k], ...(max > 150 && max < 1000 ? { rows: 3 } : {}) }))], async (f) => {
+    checkUrl(f.cautionUrl.trim());
+    const patch = {};
+    for (const [k, r] of flat) if (r) (patch[k] ||= {})[r] = f[k + r].trim(); else patch[k] = f[k].trim();
+    await saveSite(patch);
+  });
+  d.classList.add('wide');
+}
+// 처음 고칠 때 화면 파일의 기본 목록을 옮겨 옵니다.
+const schoolList = () => (state.site?.schools || SCHOOLS).map((s) => ({ ...s, id: s.id || newId() }));
+function editSchool(list, s) {
+  const kinds = el('datalist', { id: 'kinds' }, [...new Set([...KINDS, ...list.map((x) => x.kind)])].map((k) => el('option', { value: k })));
+  editor(s ? '학교 수정' : '학교 추가', [
+    field('학교 이름', 'name', s?.name, { required: true, maxlength: 40 }), field('누리집 주소', 'url', s?.url, { type: 'url', placeholder: 'https://' }),
+    el('div', { class: 'pair' }, field('유형', 'kind', s?.kind, { required: true, maxlength: 20, list: 'kinds' }), field('전형 시기', 'term', s?.term, { options: [['', '없음'], ['전기', '전기'], ['후기', '후기']] }),
+      field('성별', 'sex', s?.sex, { options: [['', '없음'], ['공학', '남녀공학'], ['남', '남학교'], ['여', '여학교']] }), field('지역', 'city', s ? s.city : '천안시', { maxlength: 20 })), kinds,
+    field('모집 안내(선택)', 'about', s?.about, { maxlength: 100 }), field('학과(선택)', 'majors', s?.majors, { maxlength: 300 }), tick('웹페이지에서 숨기기', 'hidden', s?.hidden),
+  ], async (f) => {
+    const next = { id: s?.id || newId(), name: f.name.trim(), url: checkUrl(f.url.trim()), kind: f.kind.trim(), term: f.term, sex: f.sex, city: f.city.trim(), about: f.about.trim(), majors: f.majors.trim(), hidden: !!f.hidden };
+    await saveSite({ schools: s ? list.map((x) => (x === s ? next : x)) : [...list, next] });
+  }, s && attempt(() => saveSite({ schools: list.filter((x) => x !== s) }, '삭제했습니다.')));
+}
+function siteTab() {
+  if (tab !== 'site') return;
+  const site = siteOf(state.site), list = schoolList();
+  const move = (i, n) => attempt(async () => { const j = i + n; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; await saveSite({ schools: list }, '순서를 바꿨습니다.'); });
+  $('#view').replaceChildren(
+    el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, '이름과 안내 문구'), button('수정', editTexts, 'small')),
+      el('dl', { class: 'site-list' }, [['title', '사이트 이름'], ['intro', '첫 화면 소개'], ['cautionBold', '하단 안내'], ['cautionName', '하단 링크']].flatMap(([k, label]) => [el('dt', {}, label), el('dd', {}, site[k])]))),
+    el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, '담당 이름'), button('수정', () => editor('담당 이름', [field('한 줄에 하나씩', 'who', site.who.join('\n'), { rows: 5 }, '교직원의 할 일에 붙이는 담당입니다. "전체"는 늘 있습니다. 비워 두면 담임, 학년부가 됩니다.')], (f) => saveSite({ who: f.who.split('\n').map((x) => x.trim()).filter(Boolean) })), 'small')), el('p', { class: 'hint' }, `전체, ${site.who.join(', ')}`)),
+    el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, `고등학교 ${list.length}곳`),
+      state.site?.schools && button('처음 목록으로', attempt(async () => { if (confirm('고친 내용을 지우고 처음 목록으로 되돌릴까요?')) await saveSite({ schools: null }); }), 'small'), button('학교 추가', () => editSchool(list), 'small')),
+    el('p', { class: 'hint' }, '학생·보호자 페이지에 나옵니다. 이름을 누르면 수정합니다. 새 학년도에는 유형과 학과, 전형 시기를 확인해 주세요.'),
+    list.map((s, i) => el('div', { class: `row ${s.hidden ? 'off' : ''}` }, el('button', { type: 'button', class: 'open', onclick: () => editSchool(list, s) }, s.name, el('small', {}, [s.hidden && '숨김', s.kind, s.term, s.city, s.majors || s.about].filter(Boolean).join(' · '))),
+      el('button', { type: 'button', class: 'icon', 'aria-label': `${s.name} 위로`, disabled: i === 0, onclick: move(i, -1) }, '▲'), el('button', { type: 'button', class: 'icon', 'aria-label': `${s.name} 아래로`, disabled: i === list.length - 1, onclick: move(i, 1) }, '▼')))));
+}
+
 // ---------- 회원 ----------
 const siteUrl = new URL('.', location.href).href;
 const full = (p) => `${p.name} (${p.school})`;
@@ -341,7 +425,7 @@ let userRole = '교직원';
 // 게시판이나 가정통신문에 쓸 수 있는 A4 안내문. 회원 정보는 들어가지 않습니다.
 function printPoster() {
   $('.print-area')?.remove();
-  const box = el('div', { class: 'print-area' }, el('section', { class: 'poster' }, el('h1', {}, '천안고입지원단'), el('p', {}, '천안 지역 중학생의 고등학교 입학 안내'), qrSvg(siteUrl), el('small', {}, siteUrl),
+  const box = el('div', { class: 'print-area' }, el('section', { class: 'poster' }, el('h1', {}, siteOf(state.site).title), el('p', {}, '천안 지역 중학생의 고등학교 입학 안내'), qrSvg(siteUrl), el('small', {}, siteUrl),
     el('ol', {}, ['QR코드로 접속해 학생, 보호자, 교직원 중에서 고릅니다.', '"가입하기"를 눌러 이름과 학교를 넣습니다.', '나만 아는 핀번호 4자리를 정하면 끝납니다.'].map((s) => el('li', {}, s)))));
   document.body.append(box);
   document.body.classList.add('printing');
@@ -391,8 +475,35 @@ function manageUser(u) {
       button('회원 삭제', act('delete', `${full(u)} 회원을 삭제할까요?\n모든 기기에서 로그아웃되고 명단에서 사라집니다. 되돌릴 수 없습니다.`, '삭제했습니다.'), 'danger left'),
       button('닫기', () => d.close()))));
 }
-async function usersTab() { drawUsers((await call('admin/users')).users); }
+// 전근, 졸업 등으로 여러 명을 한 번에 중지하거나 삭제합니다.
+function manageMany(users) {
+  const boxes = users.map(() => el('input', { type: 'checkbox', onchange: () => update() })), rows = users.map((u, i) => el('label', {}, boxes[i], el('span', {}, full(u)))), note = el('p', { class: 'hint', role: 'status' });
+  const chosen = () => users.filter((u, i) => boxes[i].checked), update = () => { note.textContent = `${chosen().length}명 선택`; };
+  const pick = (test) => () => { users.forEach((u, i) => { boxes[i].checked = !rows[i].hidden && test(u); }); update(); };
+  const act = (action, label, question) => attempt(async () => {
+    const ids = chosen().map((u) => u.id);
+    if (!ids.length) throw new Error('회원을 선택해 주세요.');
+    if (question && !confirm(`${ids.length}명을 ${question}`)) return;
+    let res, count = 0;
+    try { for (let i = 0; i < ids.length; i += 300) { res = await call('admin/users/many', { ids: ids.slice(i, i + 300), action }); count += res.count; } } catch (e) { throw e.status === 404 ? new Error('구글 서버를 새 버전으로 배포한 뒤에 쓸 수 있습니다.') : e; }
+    d.close(); drawUsers(res.users); toast(`${count}명을 ${label}했습니다.`); refreshState();
+  });
+  const d = dialog(`${userRole} 여러 명 관리`, el('div', {},
+    el('div', { class: 'field' }, el('input', { type: 'search', placeholder: '성명이나 학교로 찾기', 'aria-label': '회원 찾기', oninput: (e) => rows.forEach((r) => { r.hidden = !r.textContent.includes(e.target.value.trim()); }) })),
+    el('div', { class: 'pills' }, button('보이는 사람 모두', pick(() => true), 'small'), button('6개월 넘게 접속하지 않은 사람', pick((u) => Date.now() - (u.lastLogin || u.created) > 182 * 864e5), 'small'), button('모두 해제', pick(() => false), 'small')),
+    el('div', { class: 'people' }, rows), note,
+    el('div', { class: 'actions' }, button('삭제', act('delete', '삭제', '삭제할까요? 정보가 모두 지워지며 되돌릴 수 없습니다.'), 'danger left'), button('중지', act('suspend', '중지', '중지할까요? 모든 기기에서 로그아웃됩니다.')), button('재개', act('activate', '재개', '')), button('닫기', () => d.close(), 'main'))), { wide: true });
+  update();
+}
+// 받아 둔 명단이 있으면 먼저 보여 주고 뒤에서 새로 받습니다.
+let lastUsers = null;
+async function usersTab() {
+  if (lastUsers) drawUsers(lastUsers);
+  const before = lastUsers, { users } = await call('admin/users');
+  if (lastUsers === before) drawUsers(users); // 그사이 더 새로운 명단을 받았으면 늦게 온 것은 버립니다
+}
 function drawUsers(users) {
+  lastUsers = users;
   if (tab !== 'users') return;
   users.sort((a, b) => a.school.localeCompare(b.school, 'ko') || a.name.localeCompare(b.name, 'ko'));
   const staff = userRole === '교직원', mine = users.filter((u) => u.role === userRole), LIMIT = 300;
@@ -405,7 +516,8 @@ function drawUsers(users) {
   };
   fill('');
   $('#view').replaceChildren(el('section', { class: 'panel' },
-    el('div', { class: 'panel-head' }, el('h2', {}, `회원 ${users.length}명`), button('가입 안내문 인쇄', printPoster), button('교직원 등록', addUsers, 'main')),
+    el('div', { class: 'panel-head' }, el('h2', {}, `회원 ${users.length}명`), button('가입 안내문 인쇄', printPoster), mine.length > 1 && button('여러 명 관리', () => manageMany(mine)),
+      users.some((u) => u.locked) && button('잠금 모두 풀기', attempt(async () => { drawUsers((await call('admin/unlock')).users); toast('잠금을 모두 풀었습니다.'); })), button('교직원 등록', addUsers, 'main')),
     el('div', { class: 'pills' }, Object.keys(PAGES).reverse().map((r) => el('button', { type: 'button', class: 'btn small', 'aria-pressed': String(r === userRole), onclick: () => { userRole = r; drawUsers(users); } }, `${r} ${users.filter((u) => u.role === r).length}`))),
     !staff && tick('학생과 보호자의 새 가입 받기', 'open', state.joinOpen, { onchange: attempt(async (e) => { const box = e.currentTarget; try { state.joinOpen = (await call('admin/join', { open: box.checked })).joinOpen; toast(state.joinOpen ? '가입을 받습니다.' : '새 가입을 멈췄습니다.'); } finally { box.checked = state.joinOpen; } }) }),
     mine.length ? [el('div', { class: 'field' }, el('input', { type: 'search', placeholder: '성명, 학교, 상태로 찾기', 'aria-label': '회원 찾기', oninput: (e) => fill(e.target.value.trim()) })), note,
@@ -417,7 +529,7 @@ async function logsTab() {
   const { logs } = await call('admin/logs');
   if (tab !== 'logs') return;
   $('#view').replaceChildren(el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, '접속 기록')), el('p', { class: 'hint' }, '최근 300건을 보여 줍니다. 90일이 지난 기록은 자동으로 지워집니다.'),
-    el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['일시', '내용', '성명', '상세'].map((h) => el('th', {}, h)))),
+    el('div', { class: 'scroll' }, el('table', { class: 'log' }, el('thead', {}, el('tr', {}, ['일시', '내용', '성명', '상세'].map((h) => el('th', {}, h)))),
       el('tbody', {}, logs.map((l) => el('tr', {}, el('td', {}, when(l.at)), el('td', { class: `status ${/실패/.test(l.kind) ? 'bad' : ''}` }, l.kind), el('td', {}, l.who), el('td', {}, l.detail))))))));
 }
 
@@ -425,25 +537,29 @@ async function logsTab() {
 function backupTab() {
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: attempt(async () => {
     const f = file.files[0];
-    file.value = '';
     if (!f) return;
+    file.value = '';
     let given;
     try { given = JSON.parse(await f.text()); } catch { /* 아래에서 안내 */ }
     if (!Array.isArray(given?.areas)) throw new Error('천안고입지원단 백업 파일이 아닙니다.');
     if (!confirm(`${given.areas.length}개 분야의 작업 내용을 이 파일의 내용으로 바꿀까요?\n게시하기 전까지 웹페이지의 자료는 그대로입니다.`)) return;
     await saving;
     const res = await call('admin/import', { areas: given.areas });
+    if (given.site && Object.keys(given.site).length && confirm('파일에 든 사이트 이름, 안내 문구, 고등학교 목록도 불러올까요? 이것은 웹페이지에 바로 반영됩니다.')) res.state.site = (await call('admin/site', { patch: given.site })).site;
     tab = 'screen';
     start(res.state);
     toast('불러왔습니다. 확인한 뒤 게시를 눌러 주세요.');
   }) });
   $('#view').replaceChildren(el('section', { class: 'panel' }, el('div', { class: 'panel-head' }, el('h2', {}, '백업 파일'), button('내려받기', () => {
-    const data = { areas: state.areas.map(({ id, name, about, audience, content }) => ({ id, name, about, audience, content })) };
+    const data = { areas: state.areas.map(({ id, name, about, audience, content }) => ({ id, name, about, audience, content })), site: state.site || {} };
     const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `천안고입지원단-백업-${state.today}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }), button('불러오기', () => file.click()), file), el('p', { class: 'hint' }, '분야별 공지, 자료, 일정, 질문이 담깁니다. 회원 명단과 부관리자 지정, 페이지별 메뉴의 순서와 기본 메뉴 설정은 들어가지 않습니다. 게시한 내용을 되돌리려면 화면 관리의 "이전 내용"을 쓰세요.')));
+  }), button('불러오기', () => file.click()), file), el('p', { class: 'hint' }, '분야별 공지, 자료, 일정, 질문과 사이트 내용이 담깁니다. 회원 명단과 부관리자 지정, 페이지별 메뉴의 순서와 기본 메뉴 설정은 들어가지 않습니다. 게시한 내용을 되돌리려면 화면 관리의 "이전 내용"을 쓰세요.')));
 }
+
+// 오래 두었다가 돌아오면 다른 곳에서 바꾼 내용을 받습니다. 저장하는 중이거나 창을 열어 둔 때는 그대로 둡니다.
+onReturn(async () => { if (!state || Object.keys(menuDrafts).length) return; await saving; reload().catch(() => {}); });
 
 if (admin.token) {
   app.replaceChildren(el('p', { class: 'empty' }, '불러오는 중입니다…'));
