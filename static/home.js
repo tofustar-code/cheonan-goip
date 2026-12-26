@@ -49,11 +49,18 @@ function drawDates(coming) {
   if (!groups.get('그 밖의 일정').length) groups.delete('그 밖의 일정');
   $('#dates').replaceChildren(...[...groups].map(([name, list]) => el('section', {}, el('h3', {}, name), el('ul', { class: 'tasks' }, list.length ? list.map(taskRow) : none('남은 일정이 없습니다.')))));
 }
+// 머리말의 이정표: 가장 가까운 일정까지 남은 날을 보여 줍니다.
+function drawSign(t) {
+  const left = t && dday(t, data.today);
+  $('#sign').hidden = !left;
+  if (left) $('#sign').replaceChildren(el('small', {}, t.title), el('b', {}, left));
+}
 // 학생, 보호자 페이지: 날짜가 없는 할 일은 준비 목록에, 날짜가 있는 것은 일정에 보여 줍니다.
 const shows = (block) => !data.hide?.includes(block); // 관리자가 숨긴 기본 메뉴인지 확인합니다
 function drawMine() {
   const todo = allTasks().filter((t) => !t.start && t.kind === 'todo'), coming = allTasks().filter((t) => t.start && lastDay(t) >= data.today).sort(byDate), next = coming.slice(0, 7);
   $('#lead').replaceChildren(...(next.length ? ['가장 가까운 일정은 ', el('strong', {}, next[0].title), `, ${period(next[0])}입니다.`] : ['예정된 일정이 없습니다.']));
+  drawSign(next[0]);
   $('#todo').replaceChildren(...(todo.length ? todo.map(taskRow) : [el('li', { class: 'none' }, '등록된 내용이 없습니다.')]));
   const finished = todo.filter((t) => done.has(t.id)).length;
   $('#todo-count').textContent = todo.length ? `${finished}/${todo.length} 완료` : '';
@@ -78,6 +85,7 @@ function drawTasks() {
   $('#week-range').textContent = `${short(mon)}~${short(sun)}`;
   $('#week').replaceChildren(...(week.length ? week.map(taskRow) : [el('li', { class: 'none' }, '이번 주에 등록된 일이 없습니다.')]));
   const next = dated.filter((t) => t.start > sun).slice(0, 5);
+  drawSign(week.find((t) => t.kind === 'event') || next.find((t) => t.kind === 'event') || next[0]);
   $('#next').replaceChildren(...(next.length ? next.map(taskRow) : [el('li', { class: 'none' }, '예정된 일정이 없습니다.')]));
   if (!$('#year').hidden) drawYear();
 }
@@ -181,6 +189,7 @@ function drawBlocks() {
     g.classList.toggle('one', left === 1);
   });
   // 머리말과 전체 일정은 바탕이 되는 메뉴를 숨기면 함께 숨깁니다.
+  if (!shows(PAGE === '보호자' ? 'dates' : 'next')) $('#sign').hidden = true;
   $('#lead').hidden = !shows(STAFF ? 'week' : PAGE === '보호자' ? 'dates' : 'next');
   if (!shows(PAGE === '보호자' ? 'dates' : 'next')) $('#year').hidden = true;
 }
