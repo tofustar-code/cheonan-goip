@@ -246,7 +246,7 @@ function account() {
     el('div', { class: 'actions' },
       el('button', { type: 'button', class: 'btn danger left', onclick: async () => { try { await api('logout'); } catch (err) { if (err.status !== 401) { toast(err.message); return; } } session.forget(); admin.token = ''; location.href = 'index.html'; } }, '이 기기에서 로그아웃'),
       data.me.role !== '교직원' && el('button', { type: 'button', class: 'btn', onclick: () => { d.close(); leaveForm(); } }, '탈퇴'),
-      el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '닫기'), submit));
+      el('button', { type: 'button', class: 'btn', onclick: () => d.close() }, '닫기'), submit), window.appInstall?.('btn wide-btn'));
     const d = dialog(`${data.me.name} 님`, form);
   };
 }

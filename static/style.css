@@ -209,6 +209,7 @@ button.task-name:hover { color: var(--main); text-decoration-color: currentColor
 .roles button:hover { color: var(--main); }
 .roles button[aria-pressed=true] { border-color: var(--main); background: var(--card); color: var(--main); }
 .remember { padding: 12px 14px; border-radius: 8px; background: var(--main-soft); }
+.enter [data-install] { margin-top: 10px; }
 .switch-line { margin-top: 16px; text-align: center; color: var(--muted); }
 .switch-line button { min-height: 40px; padding: 4px 6px; border: 0; background: none; color: var(--main); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 

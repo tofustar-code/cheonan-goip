@@ -10,7 +10,9 @@
 <title>천안고입지원단</title>
 <link rel="icon" href="static/icon-192.png">
 <link rel="apple-touch-icon" href="static/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="고입지원단">
 <link rel="manifest" href="static/manifest.webmanifest">
+<script defer src="static/install.js"></script>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="modulepreload" href="static/common.js">
@@ -62,6 +64,7 @@
     </form>
     <p id="error" class="error" role="alert" hidden></p>
     <p id="switch-line" class="switch-line"><span id="switch-text"></span> <button type="button" id="switch"></button></p>
+    <button type="button" class="btn wide-btn" data-install hidden>앱 설치</button>
   </section>
 </main>
 <a class="admin-link" href="admin.html">관리자</a>
