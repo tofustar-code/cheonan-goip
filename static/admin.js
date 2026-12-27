@@ -217,7 +217,7 @@ function editLink(l) {
     field('설명(선택)', 'about', l?.about, { maxlength: 200 }),
     el('div', { class: 'pair' }, field('학년도(선택)', 'year', l?.year, { maxlength: 20, placeholder: '2028학년도' }),
       state.areas.length > 1 && field('분야', 'area', a.id, { options: state.areas.map((x) => [x.id, x.name]) })),
-    tick('"새로 바뀜" 표시를 7일간 붙이기', 'mark', !l), tick('웹페이지에서 숨기기', 'hidden', l?.hidden),
+    tick('"new" 표시를 7일간 붙이기', 'mark', !l), tick('웹페이지에서 숨기기', 'hidden', l?.hidden),
     tick('이 자료에 학생 정보가 없음을 확인했습니다', 'safe', false, { required: true }),
   ], async (f) => {
     const next = { id: l?.id || newId(), name: f.name.trim(), url: checkUrl(f.url.trim(), true), about: f.about.trim(), year: f.year.trim(), hidden: !!f.hidden, updated: f.mark ? state.today : l?.updated || '' };

@@ -135,7 +135,7 @@ function drawKinds() {
 // ---------- 분야별 자료 ----------
 function linkRow(l) {
   return el('a', { class: 'link', href: l.url, ...external },
-    el('strong', {}, l.name, isNew(l.updated) && el('span', { class: 'tag' }, '새로 바뀜')),
+    el('strong', {}, l.name, isNew(l.updated) && el('span', { class: 'tag' }, 'new')),
     (l.about || l.year || l.updated) && el('small', {}, [l.about, l.year, l.updated && `${short(l.updated)} 수정`].filter(Boolean).join(' · ')));
 }
 const faqRow = (f) => el('details', { class: 'faq' }, el('summary', {}, f.q), el('p', {}, f.a || '답을 준비하고 있습니다.'), f.checked && el('small', {}, `확인: ${f.checked}`));
